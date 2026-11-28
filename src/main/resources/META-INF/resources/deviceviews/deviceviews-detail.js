@@ -1058,7 +1058,7 @@ function gloriaLedRow(pw) {
 			t: wifi === "1" ? 'access point' : wifi === "3" ? 'internet' : wifi === "2" ? 'no internet' : 'off' },
 		{ name: 'LoRa', c: relay ? BLUE : GREEN, t: relay ? 'relay mode' : 'active' },
 		{ name: 'Annabelle', c: (opMode & 2) ? GREEN : RED, t: (opMode & 2) ? 'heard' : 'not heard' },
-		{ name: 'RTC cell', c: rtc === null || rtc < 2.4 ? RED : rtc < 2.7 ? ORANGE : GREEN, t: rtc === null ? 'no reading' : rtc.toFixed(2) + ' V' },
+		{ name: 'RTC Bat', c: rtc === null || rtc < 2.4 ? RED : rtc < 2.7 ? ORANGE : GREEN, t: rtc === null ? 'no reading' : rtc.toFixed(2) + ' V' },
 		{ name: 'Flow', c: flow > 0 ? BLUE : OFF, t: flow > 0 ? flow.toFixed(1) + ' L/min' : 'no flow' },
 		{ name: 'RS485', c: !sensors ? OFF : missing ? RED : GREEN, t: !sensors ? 'none' : missing ? missing + ' missing' : sensors + ' ok' },
 		{ name: 'Switch', c: switchOff ? YELLOW : GREEN, t: switchOff ? 'OFF' : 'on' },
@@ -1066,7 +1066,6 @@ function gloriaLedRow(pw) {
 		{ name: 'Pump', c: pumpOn ? GREEN : OFF, t: pumpOn ? 'running' : 'off' }
 	];
 	if (fault) {
-		[4, 5, 7].forEach(function(i) { leds[i].c = RED; leds[i].t = 'no flow'; });  // 6 keeps showing the main switch
 		leds[8].c = RED; leds[8].blink = true; leds[8].t = 'no flow';
 	}
 	if (stale) leds.forEach(function(l) { l.c = YELLOW; l.t = 'data stale'; });
@@ -1393,8 +1392,8 @@ function buildChinampaContent(telepathon, safeId) {
 	var alertStatusDW = findDW(pw, "Alert Status");
 	var alertCodeDW = findDW(pw, "Alert Code");
 	var alertStatus = alertStatusDW && String(alertStatusDW["Value"]).toLowerCase() === "true";
-	var alertCode = alertCodeDW ? parseInt(alertCodeDW["Value"]) : 0;
-	var alertMessages = {0:"Initializing...",1:"Fish Tank Data Stale",2:"Sump Trough Stale",3:"FT & Sump Data Stale",4:"Solenoid Open / Low Flow",5:"Sump Level Too Low",6:"System Low In Water"};
+	var alertCode = alertCodeDW ? parseInt(alertCodeDW["Value"]) : 99;
+	var alertText = chinampaAlertText(alertCode);
 
 	var ftH = findDW(sw, "Fish Tank Height");
 	var ftM = findDW(pw, "Fish Tank Measured Height");
@@ -1428,8 +1427,8 @@ function buildChinampaContent(telepathon, safeId) {
 
 	var html = '<div style="background:white;">';
 
-	if (alertStatus) {
-		html += '<div style="background:#e74c3c;color:white;padding:6px 12px;text-align:center;font-weight:bold;font-size:13px;">' + (alertMessages[alertCode] || "Alert") + '</div>';
+	if (alertText || alertStatus) {
+		html += '<div style="background:#e74c3c;color:white;padding:6px 12px;text-align:center;font-weight:bold;font-size:13px;">' + (alertText || "Alert") + '</div>';
 	}
 
 	// Pill tabs

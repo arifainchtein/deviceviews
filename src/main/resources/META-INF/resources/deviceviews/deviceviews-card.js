@@ -165,9 +165,9 @@ function buildTelepathonCardView(telepathon, idSuffix) {
 	if (name === "Chinampa" || deviceType === "Chinampa") {
 		var alertCodeDW = findPW("Alert Code");
 		var ac = alertCodeDW ? parseInt(alertCodeDW["Value"]) : 99;
-		var alertMsgs = {0:"Initializing...",1:"Fish Tank Data Stale",2:"Sump Trough Stale",3:"FT & Sump Data Stale",4:"Solenoid Open / Low Flow",5:"Sump Level Too Low",6:"System Low In Water"};
-		if (ac !== 99) {
-			opModeHtml = '<span style="display:block;background:#fadbd8;color:#000;font-weight:bold;padding:0 6px;border-radius:4px;">' + (alertMsgs[ac] || ("Alert Code " + ac)) + '</span>';
+		var alertText = chinampaAlertText(ac);
+		if (alertText) {
+			opModeHtml = '<span style="display:block;background:#fadbd8;color:#000;font-weight:bold;padding:0 6px;border-radius:4px;">' + alertText + '</span>';
 		} else {
 			opModeHtml = '<span style="display:block;background:#d5f5e3;border-radius:4px;">&nbsp;</span>';
 		}

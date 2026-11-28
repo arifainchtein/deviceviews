@@ -146,6 +146,34 @@ var daffodilFunctionNames = {
 };
 var daffodilOperatingStatusNames = {"0": "Unknown", "1": "Pulse Sleep", "2": "No LED", "3": "Full", "4": "Cloudy", "5": "Comma"};
 
+// Chinampa's "Alert Code" (chinampa.ino sets it; 99 = no alert). The one place the meanings live for the
+// card and the detail popup - a new code in chinampa.ino needs a line here, or it shows as "unknown code".
+// 10-14 also go to the Emergency Channel (Teleonome DeviceEmergencyCodes.java has their longer texts).
+var chinampaAlertNames = {
+	0: "Starting up",
+	1: "Fish tank data stale",
+	2: "Sump data stale",
+	3: "Fish tank and sump data stale",
+	4: "Solenoid open but outflow below 2 L/min",
+	5: "Sump too low, pump off",
+	6: "System low in water, add water",
+	7: "No fish tank reading, pump and solenoid off",
+	8: "No sump reading, pump and solenoid off",
+	9: "No fish tank or sump reading, pump and solenoid off",
+	10: "Too much water: sump full, solenoid held closed",
+	11: "Paused: fish tank not draining with the solenoid open",
+	12: "Paused: solenoid open longer than the water budget",
+	13: "Paused: fish tank not filling with the pump on",
+	14: "Test alert, nothing is wrong",
+	15: "Sump high, solenoid held closed (becomes alert 10 if it lasts)"
+};
+// "Alert 10: Too much water: ..." - "" for 99 (no alert) or no code.
+function chinampaAlertText(code) {
+	code = parseInt(code);
+	if (isNaN(code) || code === 99) return "";
+	return "Alert " + code + ": " + (chinampaAlertNames[code] || "unknown code");
+}
+
 // Vital signs (reset / sleep / power / LoRa-TX telemetry) - the "Vital Signs" Dene each LoRa
 // device's telepathon chain carries since 2026-10-05 (VitalSignsDeserializer.java). Shared by the
 // Daffodil, Langley and Chinampa Diagnostics tabs. i2cBitNames decodes the device-specific
