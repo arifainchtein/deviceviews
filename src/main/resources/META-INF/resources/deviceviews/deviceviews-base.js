@@ -167,6 +167,15 @@ var chinampaAlertNames = {
 	14: "Test alert, nothing is wrong",
 	15: "Sump high, solenoid held closed (becomes alert 10 if it lasts)"
 };
+// What chinampa.ino does with the pump and the fish tank outflow solenoid while each code is up: "off"/"closed" =
+// forced, "auto" = left to the normal level control. For the Help tab; keep in step with chinampa.ino.
+var chinampaAlertActions = {
+	0: ["auto", "auto"], 1: ["off", "closed"], 2: ["off", "closed"], 3: ["off", "closed"],
+	4: ["auto", "auto (open)"], 5: ["off", "auto"], 6: ["auto", "auto"],
+	7: ["off", "closed"], 8: ["off", "closed"], 9: ["off", "closed"],
+	10: ["auto", "closed"], 11: ["off", "closed"], 12: ["off", "closed"], 13: ["off", "closed"],
+	14: ["auto", "auto"], 15: ["auto", "closed"], 99: ["auto", "auto"]
+};
 // "Alert 10: Too much water: ..." - "" for 99 (no alert) or no code.
 function chinampaAlertText(code) {
 	code = parseInt(code);

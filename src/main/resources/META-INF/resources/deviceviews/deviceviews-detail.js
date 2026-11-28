@@ -1437,6 +1437,7 @@ function buildChinampaContent(telepathon, safeId) {
 	html += '<li onclick="return teleonomeShowTab(\'chinampa-sensors\', this)"><a href="#">Sensors</a></li>';
 	html += '<li onclick="return teleonomeShowTab(\'chinampa-config\', this)"><a href="#">Configuration</a></li>';
 	html += '<li onclick="return teleonomeShowTab(\'chinampa-diag\', this)"><a href="#">Diagnostics</a></li>';
+	html += '<li onclick="return teleonomeShowTab(\'chinampa-help\', this)"><a href="#">Help</a></li>';
 	html += '</ul>';
 
 	var modalAgeSec = Math.floor((Date.now() - DeviceViewsHost.pulseTimeMs()) / 1000);
@@ -1517,6 +1518,40 @@ function buildChinampaContent(telepathon, safeId) {
 		buildVitalSignsPanel(telepathon, tpName, null, "chinampa", "v1.0-legacy"),  // wall powered: sleep/power groups stay empty
 		chinampaHardwareHtml);
 	html += '</div>';
+
+	// Help tab (2026-11-29): every alert code, from chinampaAlertNames (deviceviews-base.js), the current one
+	// highlighted. 10-14 also go to the Emergency Channel (Teleonome DeviceEmergencyCodes.java).
+	html += '<div class="tab-pane" id="chinampa-help">';
+	html += '<div style="font-size:12px;line-height:1.6;padding:8px 12px;">';
+	html += '<div style="font-weight:bold;font-size:13px;color:#e74c3c;border-bottom:1px solid #eee;padding-bottom:3px;margin-bottom:6px;">Alert codes</div>';
+	html += '<table style="width:100%;border-collapse:collapse;">';
+	html += '<tr style="color:#777;font-size:11px;"><td style="width:44px;padding:2px 6px 2px 0;">Code</td><td style="padding:2px 0;">Meaning</td>'
+		+ '<td style="width:56px;padding:2px 4px;text-align:center;">Pump</td><td style="width:70px;padding:2px 4px;text-align:center;">Solenoid</td>'
+		+ '<td style="width:70px;padding:2px 0;text-align:center;">Emergency</td></tr>';
+	function helpAction(a) {
+		if (!a) return '';
+		return a === 'off' || a === 'closed' ? '<span style="color:#c62828;font-weight:bold;">' + a + '</span>' : '<span style="color:#2e7d32;">' + a + '</span>';
+	}
+	var helpCodes = Object.keys(chinampaAlertNames).map(Number).sort(function(a, b) { return a - b; });
+	helpCodes.push(99);
+	for (var hc = 0; hc < helpCodes.length; hc++) {
+		var code = helpCodes[hc];
+		var current = code === alertCode;
+		var emergency = code >= 10 && code <= 14;
+		html += '<tr style="border-top:1px solid #f2f2f2;' + (current ? 'background:#fadbd8;font-weight:bold;' : '') + '">'
+			+ '<td style="padding:3px 6px 3px 0;vertical-align:top;">' + code + '</td>'
+			+ '<td style="padding:3px 0;vertical-align:top;">' + (code === 99 ? 'No alert, everything normal' : chinampaAlertNames[code]) + (current ? ' &nbsp;(now)' : '') + '</td>'
+			+ '<td style="padding:3px 4px;vertical-align:top;text-align:center;">' + helpAction((chinampaAlertActions[code] || [])[0]) + '</td>'
+			+ '<td style="padding:3px 4px;vertical-align:top;text-align:center;">' + helpAction((chinampaAlertActions[code] || [])[1]) + '</td>'
+			+ '<td style="padding:3px 0;vertical-align:top;text-align:center;">' + (emergency ? '<span style="color:#e74c3c;font-weight:bold;">yes</span>' : '') + '</td></tr>';
+	}
+	html += '</table>';
+	html += '<p style="color:#777;font-size:11px;margin-top:8px;">Pump / Solenoid: <b>off</b> / <b>closed</b> = Chinampa forces it while the alert is up; '
+		+ 'auto = it keeps following the tank levels as normal. '
+		+ 'Emergency =also sent to the Emergency Channel (Annabelle\'s page and the farmer\'s phones). '
+		+ '11-13 are a system pause: solenoid and pump stay off until the readings make sense again or ClearPause is sent. '
+		+ '15 turns into 10 if the hold lasts.</p>';
+	html += '</div></div>';
 
 	// Sensors tab
 	html += '<div class="tab-pane" id="chinampa-sensors">';
