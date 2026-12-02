@@ -96,6 +96,7 @@ var DeviceViewsWaterNetwork = (function() {
 			'.dvw .port{stroke:var(--wwater);stroke-width:2}.dvw .port.out{fill:var(--wwater)}.dvw .port.in{fill:var(--wbg)}',
 			'.dvw .port.sel{stroke:var(--wsel);stroke-width:4}.dvw .port.target{stroke:var(--wsel);animation:dvwpulse 1s ease-in-out infinite}@keyframes dvwpulse{50%{stroke-width:5}}',
 			'.dvw .badge text{font-size:12px;font-weight:700}.dvw .badge.ok rect{fill:var(--wok-soft)}.dvw .badge.ok text{fill:var(--wok)}',
+			'.dvw .badge.alert rect{fill:var(--wok)}.dvw .badge.alert text{fill:#fff}',
 			'.dvw .badge.bad rect{fill:var(--wbad-soft)}.dvw .badge.bad text{fill:var(--wbad)}.dvw .badge.warn rect{fill:var(--wwarn-soft)}.dvw .badge.warn text{fill:var(--wwarn)}',
 			'.dvw .cloud path{fill:var(--wbg);stroke:var(--wwater);stroke-width:1.5}.dvw .cloud text{font-size:12px;font-weight:700;fill:var(--wwater)}',
 			'.dvw .dvw-tray{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:13px}',
@@ -967,6 +968,8 @@ var DeviceViewsWaterNetwork = (function() {
 					if (editing && selPort === k && dir === 'out') cls += ' sel';
 					if (editing && selPort && dir === 'in' && nodeOf(selPort) !== nodeOf(k) && !st.conns.some(function(c) { return c[0] === selPort && c[1] === k; })) cls += ' target';
 					S('circle', {cx: xy[0], cy: xy[1], r: editing ? 9 : 6, 'class': cls}, gpt);
+					// a meter that tells the farmer's phones when it starts flowing (Meter <n> Tell When Flowing): a green Alert badge by its outlet
+					if (dir === 'out' && st.meterTell[k]) { var aw = 14 + 5 * 6.6; if (!narrow) badge(gb, xy[0] + 12 + aw / 2, xy[1] + 20, 'Alert', 'alert'); else badge(gb, xy[0] - 12 - aw / 2, xy[1] + 16, 'Alert', 'alert'); }
 					if (editing) {
 						var hc = S('circle', {cx: xy[0], cy: xy[1], r: 18, fill: 'transparent', style: 'cursor:pointer'}, gpt);
 						hc.addEventListener('click', function(ev) { ev.stopPropagation(); portTap(k, dir); });
