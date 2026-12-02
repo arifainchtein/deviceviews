@@ -146,6 +146,29 @@ var daffodilFunctionNames = {
 };
 var daffodilOperatingStatusNames = {"0": "Unknown", "1": "Pulse Sleep", "2": "No LED", "3": "Full", "4": "Cloudy", "5": "Comma"};
 
+// Daffodil flow totals ("Total Millilitres", "Total Millilitres 2"; the Teleonome keeps the old name): firmware up
+// to v92 sent millilitres, v93 (built 2026-11-19) on sends litres. Dividing every value by 1000 showed PipeSplit's
+// 125 L as 0 L (2026-11-29). Decided by the Firmware Build stamp (YYMMDDHH) when there is one, else by the
+// Firmware Label's version; with neither it is old firmware, so millilitres.
+function daffodilSendsLitres(telepathon) {
+	var denes = (telepathon && telepathon["Denes"]) || [], build = NaN, label = null;
+	for (var i = 0; i < denes.length; i++) {
+		var words = denes[i]["DeneWords"] || [];
+		for (var wi = 0; wi < words.length; wi++) {
+			if (words[wi]["Name"] === "Firmware Build" && isNaN(build)) build = parseInt(words[wi]["Value"]);
+			if (words[wi]["Name"] === "Firmware Label" && !label) label = String(words[wi]["Value"] || "");
+		}
+	}
+	if (build > 0) return build >= 26111900;
+	var m = /v(\d+)\s*$/i.exec(label || "");
+	return m ? parseInt(m[1]) >= 93 : false;
+}
+function daffodilFlowTotalLitres(telepathon, value) {
+	var v = parseFloat(value);
+	if (isNaN(v)) return NaN;
+	return daffodilSendsLitres(telepathon) ? v : v / 1000;
+}
+
 // Chinampa's "Alert Code" (chinampa.ino sets it; 99 = no alert). The one place the meanings live for the
 // card and the detail popup - a new code in chinampa.ino needs a line here, or it shows as "unknown code".
 // 10-14 also go to the Emergency Channel (Teleonome DeviceEmergencyCodes.java has their longer texts).

@@ -541,9 +541,9 @@ function buildDaffodilContent(telepathon) {
 			if (fieldName === "Light Level" && displayUnits && displayUnits.toLowerCase() === 'meter') {
 				displayUnits = 'Lux';
 			}
-			// Flow total arrives in millilitres; show litres (2026-11-16)
+			// Flow total in litres: mL from firmware up to v92, litres from v93 (daffodilSendsLitres, 2026-11-29)
 			if ((fieldName === "Total Millilitres" || fieldName === "Total Millilitres 2") && !isNaN(parseFloat(r.value))) {
-				displayVal = Math.round(parseFloat(r.value) / 1000);
+				displayVal = Math.round(daffodilFlowTotalLitres(telepathon, r.value));
 				displayUnits = 'L';
 			}
 			var fieldLabel = fieldName;

@@ -14,6 +14,7 @@
 //   "Water Network Settings"   Network Name, Balance Tolerance, Minimum Flow, Alert After Seconds, Active
 //   "Water Source" / "Water Measuring Point"   one per telepathon in the network (dene name = telepathon name):
 //       Source Kind (Telepathon | Tank | Unmetered), Telepathon Pointer, Meter <n> Pointer / Role / Name,
+//       Meter <n> Tell When Flowing (true: an alert to the farmer's phones when it goes from 0 to a flow, 2026-12-01),
 //       tanks: Shape, Level Pointer, Level Units (% | mm | cm), Capacity (L, when full), Surface Area (m2), Height When Full (mm),
 //       Overflow Height (mm), Overflow Lip Width (m), Rain Catchment Area (m2), Rain Falls On Surface
 //       unmetered: What It Is
@@ -134,7 +135,7 @@ var DeviceViewsWaterNetwork = (function() {
 
 	// ---------- the stored DeneChain <-> the network being drawn ----------
 	//
-	// st = {name, settings, telepathons: {name: {role, tank, ...}}, meterRole: {"T:word": role}, meterNames: {},
+	// st = {name, settings, telepathons: {name: {role, tank, ...}}, meterRole: {"T:word": role}, meterNames: {}, meterTell: {"T:word": true},
 	//       sinks: [{name, min, max, meter, from, to, color}], conns: [[fromKey, toKey]], unmetered: [{name, what}]}
 	// Keys: "T:word" a meter's outlet (and inlet), "T" a telepathon's own inlet/outlet, "T overflow" a tank's
 	// overflow outlet, a sink's or an unmetered source's name.
@@ -148,7 +149,7 @@ var DeviceViewsWaterNetwork = (function() {
 
 	function emptyState(name) {
 		return {name: name, settings: {tolerance: 1.0, minFlow: 0.5, alertAfter: 90, active: true},
-			telepathons: {}, meterRole: {}, meterNames: {}, sinks: [], conns: [], unmetered: []};
+			telepathons: {}, meterRole: {}, meterNames: {}, meterTell: {}, sinks: [], conns: [], unmetered: []};
 	}
 
 	// pointer -> key, given the chain's name (null when it points elsewhere)
@@ -186,6 +187,7 @@ var DeviceViewsWaterNetwork = (function() {
 					st.meterRole[mk] = r === 'Physical Sink' ? 'sink' : r === 'Measuring' ? 'measuring' : 'outflow';
 					var mn = wordValue(d, 'Meter ' + n + ' Name');
 					if (mn) st.meterNames[mk] = mn;
+					if (wordValue(d, 'Meter ' + n + ' Tell When Flowing') === true) st.meterTell[mk] = true;
 				}
 				if (t2.tank) {
 					var lp = keyOf(wordValue(d, 'Level Pointer'), chainName);
@@ -242,6 +244,7 @@ var DeviceViewsWaterNetwork = (function() {
 				ws.push(W("Meter " + (ix + 1) + " Pointer", ptr(k), "Dene Pointer", "Water Meter Pointer"));
 				ws.push(W("Meter " + (ix + 1) + " Role", ROLE_WORDS[st.meterRole[k] || (t.role === 'source' ? 'outflow' : 'measuring')], "String", "Water Meter Role"));
 				if (st.meterNames[k]) ws.push(W("Meter " + (ix + 1) + " Name", st.meterNames[k], "String"));
+				if (st.meterTell[k]) ws.push(W("Meter " + (ix + 1) + " Tell When Flowing", true, "boolean"));
 			});
 			if (t.tank && t.role === 'source') {
 				if (t.shape === 'cone') ws.push(W("Shape", "Cone", "String"));
@@ -1041,8 +1044,8 @@ var DeviceViewsWaterNetwork = (function() {
 			if (sinkNamed(id)) return sinkSheet(sinkNamed(id));
 			if (estNamed(id)) return estSheet(estNamed(id));
 			var t = tel(id) || {role: 'none'}, ms = metersOf(id), lw = levelWordsOf(id);
-			var draft = JSON.parse(JSON.stringify(t)), mr = {}, mn = {};
-			ms.forEach(function(m) { var k = id + ':' + m; mr[k] = meterRoleOf(k); mn[k] = st.meterNames[k] || ''; });
+			var draft = JSON.parse(JSON.stringify(t)), mr = {}, mn = {}, mt = {};
+			ms.forEach(function(m) { var k = id + ':' + m; mr[k] = meterRoleOf(k); mn[k] = st.meterNames[k] || ''; mt[k] = !!st.meterTell[k]; });
 			if (draft.role === 'none') draft.role = ms.length ? 'measuring' : 'source';
 			var sensorless = !!t.sensorless, linkTo = '';
 			openSheet(function(sh) {
@@ -1089,6 +1092,12 @@ var DeviceViewsWaterNetwork = (function() {
 							var nm = el('input'); nm.type = 'text'; nm.placeholder = 'its name, e.g. PumpF'; nm.value = mn[k]; nm.style.width = '100%';
 							nm.addEventListener('input', function() { mn[k] = cleanName(nm.value); });
 							body.appendChild(r); body.appendChild(nm);
+							// 2026-12-01: an alert to the farmer's phones when this meter goes from 0 to a flow, and when it stops
+							var tl = el('label'), tc = el('input');
+							tl.style.fontWeight = 'normal'; tc.type = 'checkbox'; tc.checked = mt[k];
+							tc.addEventListener('change', function() { mt[k] = tc.checked; });
+							tl.appendChild(tc); tl.appendChild(document.createTextNode(' Alert me when it starts flowing'));
+							body.appendChild(tl);
 						});
 					}
 					if (draft.role !== 'source') return;
@@ -1155,7 +1164,7 @@ var DeviceViewsWaterNetwork = (function() {
 					if (draft.role === 'none') {
 						delete st.telepathons[id];
 						st.conns = st.conns.filter(function(c) { return nodeOf(c[0]) !== id && nodeOf(c[1]) !== id; });
-						ms.forEach(function(m) { delete st.meterRole[id + ':' + m]; });
+						ms.forEach(function(m) { delete st.meterRole[id + ':' + m]; delete st.meterTell[id + ':' + m]; });
 						if (selPort && nodeOf(selPort) === id) selPort = null;
 					} else {
 						if (draft.role !== 'source') draft.tank = false;
@@ -1163,6 +1172,7 @@ var DeviceViewsWaterNetwork = (function() {
 						st.telepathons[id] = draft;
 						for (var k in mr) st.meterRole[k] = mr[k];
 						for (var k2 in mn) { if (mn[k2]) st.meterNames[k2] = mn[k2]; else delete st.meterNames[k2]; }
+						for (var k3 in mt) { if (mt[k3]) st.meterTell[k3] = true; else delete st.meterTell[k3]; }
 					}
 					st.conns = st.conns.filter(function(c) { if (isMeter(c[0]) && st.meterRole[c[0]] === 'sink') return false; if (isMeter(c[1]) && st.meterRole[c[1]] === 'outflow') return false; return true; });
 					if (linkTo && draft.role !== 'none') { linkTank(id, linkTo); changed(); closeSheet(); redraw(); nodeSheet(linkTo); return; }

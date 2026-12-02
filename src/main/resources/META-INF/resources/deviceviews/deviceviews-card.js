@@ -269,7 +269,7 @@ function buildTelepathonCardView(telepathon, idSuffix) {
 			// Flow-trough (function 16, e.g. Pool): the meter's running total, in litres.
 			var flow1TotalDW = flow1RateDW ? findPW("Total Millilitres") : null;
 			if (flow1TotalDW && !isNaN(parseFloat(flow1TotalDW["Value"]))) {
-				parts.push(Math.round(parseFloat(flow1TotalDW["Value"]) / 1000) + 'L');
+				parts.push(Math.round(daffodilFlowTotalLitres(telepathon, flow1TotalDW["Value"])) + 'L');
 			}
 			if (flow2RateDW) { var f2n = findSW("Flow 2 Name"); addPart(f2n ? f2n["Value"] : 'Flow 2', flow2RateDW); }
 			if (tank1LevelDW) { var t1n = findSW("Tank 1 Name"); addPart(t1n ? t1n["Value"] : 'Tank 1', tank1LevelDW); }
