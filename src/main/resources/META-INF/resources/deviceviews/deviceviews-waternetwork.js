@@ -968,8 +968,8 @@ var DeviceViewsWaterNetwork = (function() {
 					if (editing && selPort === k && dir === 'out') cls += ' sel';
 					if (editing && selPort && dir === 'in' && nodeOf(selPort) !== nodeOf(k) && !st.conns.some(function(c) { return c[0] === selPort && c[1] === k; })) cls += ' target';
 					S('circle', {cx: xy[0], cy: xy[1], r: editing ? 9 : 6, 'class': cls}, gpt);
-					// a meter that tells the farmer's phones when it starts flowing (Meter <n> Tell When Flowing): a green Alert badge by its outlet
-					if (dir === 'out' && st.meterTell[k]) { var aw = 14 + 5 * 6.6; if (!narrow) badge(gb, xy[0] + 12 + aw / 2, xy[1] + 20, 'Alert', 'alert'); else badge(gb, xy[0] - 12 - aw / 2, xy[1] + 16, 'Alert', 'alert'); }
+					// a meter that tells the farmer's phones when it starts flowing (Meter <n> Tell When Flowing): a green Alert badge inside its box, left of the outlet
+					if (dir === 'out' && st.meterTell[k]) { var aw = 14 + 5 * 6.6; var P2 = PORTS[k].node, nm = P2.ports.filter(function(p) { return p.meter; }).length || 1; if (!narrow) badge(gb, xy[0] - 14 - aw / 2, xy[1], 'Alert', 'alert'); else badge(gb, xy[0] - P2.w / nm / 2 + 6 + aw / 2, xy[1] - 14, 'Alert', 'alert'); }
 					if (editing) {
 						var hc = S('circle', {cx: xy[0], cy: xy[1], r: 18, fill: 'transparent', style: 'cursor:pointer'}, gpt);
 						hc.addEventListener('click', function(ev) { ev.stopPropagation(); portTap(k, dir); });
