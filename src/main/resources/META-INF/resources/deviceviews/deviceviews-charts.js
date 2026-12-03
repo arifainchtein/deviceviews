@@ -6,6 +6,21 @@
 // The telepathon charts (moved from D3Chart.js): one series, several series on two axes, and Chinampa's
 // water level coloured by low / normal / high.
 
+// 2026-12-03: the margins above are guesses (10 px on the left for one series), so the y-axis numbers - and long
+// legends or rotated time labels - could fall outside the picture: ticks showed, values did not. Once a chart is
+// drawn, its viewBox is set to what it actually holds (plus a little room), so nothing is cut, whatever the numbers.
+function dvFitChart(g) {
+	var node = g && g.node && g.node(), root = node && node.ownerSVGElement;
+	if (!root) return;
+	var bb;
+	try { bb = root.getBBox(); } catch (e) { return; }   // not on the page / not drawn yet: leave it as it was
+	if (!bb || !bb.width || !bb.height) return;
+	var pad = 6, w = bb.width + 2 * pad, h = bb.height + 2 * pad;
+	root.setAttribute("viewBox", (bb.x - pad) + " " + (bb.y - pad) + " " + w + " " + h);
+	root.removeAttribute("height");   // with width 100%, the height follows the viewBox's shape
+	root.style.height = "auto";
+}
+
 function showTelepathonGraph(data, rangeMs) {
 	// Set dimensions 
 	//d3.select("#telepathon-graph").html("");
@@ -120,6 +135,7 @@ function showTelepathonGraph(data, rangeMs) {
  d3.select("#dataDisplay")
 	 .style("font-family", "monospace")
 	 .style("font-size", "14px");
+	dvFitChart(svg);   // the y-axis numbers and the legend inside the picture (2026-12-03)
 }
 
 // Combined chart for the "Power Chart" / "Solar / Light Chart" buttons (see mkMultiGraphBtns
@@ -241,6 +257,7 @@ function showTelepathonMultiGraph(seriesArray, rangeMs, containerId) {
 		row.append("text").attr("x", 20).attr("y", 12).style("font-size", "13px")
 			.text(s.name + (s.units ? ' (' + s.units + ')' : ''));
 	});
+	dvFitChart(svg);   // the y-axis numbers and the legend inside the picture (2026-12-03)
 }
 
 // Chinampa "Water Level" chart (see loadChinampaLevelChart/renderChinampaLevelChart in
@@ -352,4 +369,5 @@ function showChinampaLevelGraph(seriesArray, rangeMs, containerId) {
 		colorLegendRow.append("text").attr("x", sx + 16).attr("y", 11).style("font-size", "12px").text(sw.t);
 		sx += 16 + sw.t.length * 6 + 16;
 	});
+	dvFitChart(svg);   // the y-axis numbers and the legend inside the picture (2026-12-03)
 }
