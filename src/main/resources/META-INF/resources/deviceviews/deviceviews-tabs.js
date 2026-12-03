@@ -23,7 +23,9 @@
 //     pills: element, view: element, editor: element,   // where the pills, a tab and the tab editor go
 //     telepathons: function() { return [...]; },          // the farm's telepathons now
 //     builtIn: [{id: "map", name: "Map", available: fn, show: fn, hide: fn}],   // the host's own views; creator: true
-//                                                         // draws one with "+ New tab" at the right (e.g. "+ Area")
+//                                                         // draws one with "+ New tab" at the right (e.g. "+ Area");
+//                                                         // settings: true draws it as a cog at the far right (its
+//                                                         // name is the tooltip; e.g. the Analysis settings)
 //     tabs: [{id, name, items}],                          // the farm's tabs
 //     canEdit: true,                                      // show "+ New tab" and "Edit"
 //     needsCode: true,                                    // saving asks for the authenticator code (or a
@@ -108,6 +110,10 @@ var DeviceViewsTabs = (function() {
 			'.dvt-pills .dvt-gap{flex:1 1 auto}' +
 			'.dvt-pills .dvt-pill.dvt-new{background:#3977b5;border:1px solid #3977b5;color:#fff}' +
 			'.dvt-pills .dvt-pill.dvt-new.dvt-on{background:#2b5a89;border-color:#2b5a89;color:#fff}' +
+			// a host's settings pills (builtIn settings: true): a round cog, last of all
+			'.dvt-pills .dvt-pill.dvt-cog{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;color:var(--dvt-muted,#5f6b64)}' +
+			'.dvt-pills .dvt-pill.dvt-cog.dvt-on{color:var(--dvt-accent-text,#fff)}' +
+			'.dvt-pills .dvt-pill.dvt-cog svg{width:20px;height:20px;display:block}' +
 			'.dvt-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}' +
 			'.dvt-head h2{margin:0;font-size:18px;font-weight:700}' +
 			'.dvt-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}' +
@@ -319,10 +325,16 @@ var DeviceViewsTabs = (function() {
 			if (ids.indexOf(active) < 0) active = ids.length ? ids[0] : null;
 		}
 
+		var COG_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+			'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09' +
+			'A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09' +
+			'A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09' +
+			'a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+
 		function drawPills() {
 			o.pills.textContent = '';
 			o.pills.classList.add('dvt-pills');
-			var all = availableBuiltIns().filter(function(b) { return !b.creator; }).map(function(b) { return {id: b.id, name: b.name}; })
+			var all = availableBuiltIns().filter(function(b) { return !b.creator && !b.settings; }).map(function(b) { return {id: b.id, name: b.name}; })
 				.concat(hasWeather() ? [{id: WEATHER_PILL, name: 'Weather'}] : [])
 				.concat(tabs.map(function(t) { return {id: 'tab-' + t.id, name: t.name}; }))
 				.concat(wnOn() ? networks.map(function(n) { return {id: 'wn-' + n.id, name: n.name, water: true}; }) : [])
@@ -335,8 +347,9 @@ var DeviceViewsTabs = (function() {
 				b.addEventListener('click', function() { editing = null; active = p.id; remember(); draw(); });
 				o.pills.appendChild(b);
 			});
-			var makers = availableBuiltIns().filter(function(b) { return b.creator; });
-			if (o.canEdit || makers.length) o.pills.appendChild(el('span', 'dvt-gap'));
+			var makers = availableBuiltIns().filter(function(b) { return b.creator && !b.settings; });
+			var cogs = availableBuiltIns().filter(function(b) { return b.settings; });
+			if (o.canEdit || makers.length || cogs.length) o.pills.appendChild(el('span', 'dvt-gap'));
 			if (o.canEdit) {
 				var add = el('button', 'dvt-pill dvt-new' + (editing && editing.id == null ? ' dvt-on' : ''), '+ New tab');
 				add.type = 'button';
@@ -366,8 +379,19 @@ var DeviceViewsTabs = (function() {
 				b.addEventListener('click', function() { editing = null; active = p.id; remember(); draw(); });
 				o.pills.appendChild(b);
 			});
+			cogs.forEach(function(p) {   // builtIn {settings: true}: a cog, last of all
+				var on = p.id === active && !editing;
+				var b = el('button', 'dvt-pill dvt-cog' + (on ? ' dvt-on' : ''));
+				b.type = 'button';
+				b.title = p.name;
+				b.setAttribute('aria-label', p.name);
+				b.setAttribute('aria-pressed', String(on));
+				b.innerHTML = COG_SVG;
+				b.addEventListener('click', function() { editing = null; active = p.id; remember(); draw(); });
+				o.pills.appendChild(b);
+			});
 			// nothing to choose between: no pills
-			o.pills.hidden = all.length + makers.length + (o.canEdit ? 1 : 0) < 2 && !tabs.length;
+			o.pills.hidden = all.length + makers.length + cogs.length + (o.canEdit ? 1 : 0) < 2 && !tabs.length;
 		}
 
 		function draw() {
