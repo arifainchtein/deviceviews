@@ -22,7 +22,8 @@
 //   var tabs = DeviceViewsTabs.create({
 //     pills: element, view: element, editor: element,   // where the pills, a tab and the tab editor go
 //     telepathons: function() { return [...]; },          // the farm's telepathons now
-//     builtIn: [{id: "map", name: "Map", available: fn, show: fn, hide: fn}],   // the host's own views
+//     builtIn: [{id: "map", name: "Map", available: fn, show: fn, hide: fn}],   // the host's own views; creator: true
+//                                                         // draws one with "+ New tab" at the right (e.g. "+ Area")
 //     tabs: [{id, name, items}],                          // the farm's tabs
 //     canEdit: true,                                      // show "+ New tab" and "Edit"
 //     needsCode: true,                                    // saving asks for the authenticator code (or a
@@ -102,6 +103,11 @@ var DeviceViewsTabs = (function() {
 			'.dvt-pills .dvt-pill.dvt-on{background:var(--dvt-accent,#2f7d4f);border-color:var(--dvt-accent,#2f7d4f);color:var(--dvt-accent-text,#fff)}' +
 			'.dvt-pills .dvt-pill.dvt-new{border-style:dashed;color:var(--dvt-muted,#5f6b64)}' +
 			'.dvt-pills .dvt-pill.dvt-new.dvt-on{border-style:solid;color:var(--dvt-accent-text,#fff)}' +
+			// 2026-12-03: the pills that make something (+ New tab, + Water network, a host's creator pills such as
+			// + Area) sit together at the right, in the blue that matches the Digital Stables logo green (#39b54a)
+			'.dvt-pills .dvt-gap{flex:1 1 auto}' +
+			'.dvt-pills .dvt-pill.dvt-new{background:#3977b5;border:1px solid #3977b5;color:#fff}' +
+			'.dvt-pills .dvt-pill.dvt-new.dvt-on{background:#2b5a89;border-color:#2b5a89;color:#fff}' +
 			'.dvt-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}' +
 			'.dvt-head h2{margin:0;font-size:18px;font-weight:700}' +
 			'.dvt-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}' +
@@ -316,7 +322,7 @@ var DeviceViewsTabs = (function() {
 		function drawPills() {
 			o.pills.textContent = '';
 			o.pills.classList.add('dvt-pills');
-			var all = availableBuiltIns().map(function(b) { return {id: b.id, name: b.name}; })
+			var all = availableBuiltIns().filter(function(b) { return !b.creator; }).map(function(b) { return {id: b.id, name: b.name}; })
 				.concat(hasWeather() ? [{id: WEATHER_PILL, name: 'Weather'}] : [])
 				.concat(tabs.map(function(t) { return {id: 'tab-' + t.id, name: t.name}; }))
 				.concat(wnOn() ? networks.map(function(n) { return {id: 'wn-' + n.id, name: n.name, water: true}; }) : [])
@@ -329,6 +335,8 @@ var DeviceViewsTabs = (function() {
 				b.addEventListener('click', function() { editing = null; active = p.id; remember(); draw(); });
 				o.pills.appendChild(b);
 			});
+			var makers = availableBuiltIns().filter(function(b) { return b.creator; });
+			if (o.canEdit || makers.length) o.pills.appendChild(el('span', 'dvt-gap'));
 			if (o.canEdit) {
 				var add = el('button', 'dvt-pill dvt-new' + (editing && editing.id == null ? ' dvt-on' : ''), '+ New tab');
 				add.type = 'button';
@@ -351,8 +359,15 @@ var DeviceViewsTabs = (function() {
 				});
 				o.pills.appendChild(addw);
 			}
+			makers.forEach(function(p) {   // builtIn {creator: true}: drawn with the + pills
+				var b = el('button', 'dvt-pill dvt-new' + (p.id === active && !editing ? ' dvt-on' : ''), p.name);
+				b.type = 'button';
+				b.setAttribute('aria-pressed', String(p.id === active && !editing));
+				b.addEventListener('click', function() { editing = null; active = p.id; remember(); draw(); });
+				o.pills.appendChild(b);
+			});
 			// nothing to choose between: no pills
-			o.pills.hidden = all.length + (o.canEdit ? 1 : 0) < 2 && !tabs.length;
+			o.pills.hidden = all.length + makers.length + (o.canEdit ? 1 : 0) < 2 && !tabs.length;
 		}
 
 		function draw() {
