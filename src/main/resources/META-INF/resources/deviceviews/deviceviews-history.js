@@ -119,9 +119,12 @@ $(document).on('click', '.telepathon-data-csv', function() {
 function displayHippocampusMultiResponse(req){
 	deviceViewsEnsureGraphModal();
 
+	// -99 is the firmware's "no sensor" value (e.g. PipeSplit's temperature): drop those points so
+	// they don't drag the y-axis down, and drop any series that has nothing left.
 	var seriesArray = req.names.map(function(n, i) {
-		return { name: n, units: req.units[i], data: req.received[n] || [] };
-	});
+		var pts = (req.received[n] || []).filter(function(d) { return Number(d.Value) !== -99; });
+		return { name: n, units: req.units[i], data: pts };
+	}).filter(function(s) { return s.data.length > 0; });
 
 	$('#telepathon-graph-modal .nav-link').on('click', function (e) {
 		e.preventDefault()
