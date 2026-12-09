@@ -1068,9 +1068,9 @@ function gloriaLedRow(pw) {
 	if (fault) {
 		leds[8].c = RED; leds[8].blink = true; leds[8].t = 'no flow';
 	}
-	if (stale) leds.forEach(function(l) { l.c = YELLOW; l.t = 'data stale'; });
+	if (stale && !fault) { leds[8].c = YELLOW; leds[8].t = 'data stale'; }  // only the pump LED (2026-12-07; was all nine)
 	var op = v("Operating Status");
-	var note = op === "2" || op === "5" ? 'LEDs are off on the board (low battery)' : stale ? 'All yellow: a device the pump rule uses is not heard, pump off' : '';
+	var note = op === "2" || op === "5" ? 'LEDs are off on the board (low battery)' : stale ? 'Pump LED yellow: a device the pump rule uses is not heard, pump off' : '';
 	if (!document.getElementById('gloria-led-blink-style')) {
 		var st = document.createElement('style');
 		st.id = 'gloria-led-blink-style';

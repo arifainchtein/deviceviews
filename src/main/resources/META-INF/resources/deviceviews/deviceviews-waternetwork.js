@@ -298,8 +298,9 @@ var DeviceViewsWaterNetwork = (function() {
 		function purpose(name) { return deneNamed(live(name), 'Purpose'); }
 		// A word's units: its own, or (live status packets can come without them) what its name says:
 		// "Trough Level" is how full in %, "Measured Height" is cm, "Flow Rate 1" is l/m (2026-11-20).
+		// Litres per minute is spelled differently by device: Annabelle/PipeSplit "l/m", Gloria (DamPump) "L/min" (2026-12-10).
 		function unitsOf(w) {
-			if (w && w.Units) return w.Units;
+			if (w && w.Units) return /^\s*(l\/m|l\/min|lpm|l\s*per\s*min(ute)?)\s*$/i.test(w.Units) ? 'l/m' : w.Units;
 			var n = String((w && w.Name) || '');
 			if (/Flow Rate/i.test(n)) return 'l/m';
 			if (/Level$/i.test(n) && !/Light/i.test(n)) return '%';
