@@ -1192,6 +1192,9 @@ function buildGloriaContent(telepathon) {
 	}
 	if (battDW) html += tile('Battery', battDW["Value"], 'V', '#3498db');
 	if (solarDW) html += tile('Solar', solarDW["Value"], 'V', '#3498db');
+	// the charge stage (GloriaData.chargeStage, from 2026-12-10: Gloria 19 + Annabelle 28)
+	var stageDW = findDW(pw, "Charge Stage");
+	if (stageDW) { var sv = String(stageDW["Value"]); html += tile('Charging', sv === 'Not Charging' ? 'no' : sv, '', sv === 'Bulk' ? '#e67e22' : sv === 'Absorption' ? '#f1c40f' : (sv === 'Float' || sv === 'Complete') ? '#27ae60' : '#7f8c8d'); }
 	if (rssiDW) { var rv = parseFloat(rssiDW["Value"]); html += tile('Signal', rssiDW["Value"], '', rv > -95 ? '#27ae60' : '#f39c12'); }
 	html += '</div>';
 
@@ -1255,7 +1258,8 @@ function buildGloriaContent(telepathon) {
 		{ title: "Battery Chart", dwNames: ["Battery Voltage", "Battery Current"], dwUnits: ["V", "mA"] }]);
 	var powerRows = row('Solar Voltage', solarDW, 'Purpose') + row('Solar Current', findDW(pw, 'Solar Current'), 'Purpose') +
 		row('Battery Voltage', battDW, 'Purpose') + row('Battery Current', findDW(pw, 'Battery Current'), 'Purpose') +
-		row('Battery Temperature', findDW(pw, 'Battery Temperature'), 'Purpose');
+		row('Battery Temperature', findDW(pw, 'Battery Temperature'), 'Purpose') +
+		plainRow('Charge Stage', stageDW);
 	var socVal = DeviceViewsHost.setting(tpName, DENEWORD_PULSE_TASK_BATTERY_SOC_LIVE);
 	if (socVal !== null && socVal !== undefined) powerRows += textRow('Battery SOC', parseFloat(socVal).toFixed(1) + '%');
 	powerRows += row('Overnight Use', findDW(pw, 'Overnight Mah'), 'Purpose') + row('Estimated Runtime', findDW(pw, 'Estimated Runtime'), 'Purpose');
