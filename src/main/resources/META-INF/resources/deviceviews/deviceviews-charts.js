@@ -9,14 +9,29 @@
 // 2026-12-03: the margins above are guesses (10 px on the left for one series), so the y-axis numbers - and long
 // legends or rotated time labels - could fall outside the picture: ticks showed, values did not. Once a chart is
 // drawn, its viewBox is set to what it actually holds (plus a little room), so nothing is cut, whatever the numbers.
-function dvFitChart(g) {
+// 2026-12-11: still cut on the phone, for two reasons. (1) It measured the outer <svg>: iOS Safari answers getBBox()
+// on the outermost <svg> with its viewport (0,0,w,h), not what is drawn, so the labels left of 0 stayed outside.
+// Now it measures the chart's own <g> (same answer in every browser) and adds the g's translate. (2) Every caller
+// draws the chart before $('#telepathon-graph-modal').modal('show'), while the popup is still display:none, where
+// getBBox() is all zeros (or throws), so the fit was skipped. Now it tries again every 100 ms (up to 5 s) until
+// the chart is actually on screen.
+function dvFitChart(g, tries) {
 	var node = g && g.node && g.node(), root = node && node.ownerSVGElement;
 	if (!root) return;
-	var bb;
-	try { bb = root.getBBox(); } catch (e) { return; }   // not on the page / not drawn yet: leave it as it was
-	if (!bb || !bb.width || !bb.height) return;
+	tries = tries || 0;
+	var bb = null;
+	try { bb = node.getBBox(); } catch (e) { bb = null; }
+	if (!bb || !bb.width || !bb.height) {
+		if (tries < 50 && root.isConnected !== false) setTimeout(function() { dvFitChart(g, tries + 1); }, 100);
+		return;   // not on screen yet: leave it as it was and look again shortly
+	}
+	var tx = 0, ty = 0;
+	try {
+		var t = node.transform && node.transform.baseVal && node.transform.baseVal.consolidate();
+		if (t) { tx = t.matrix.e; ty = t.matrix.f; }
+	} catch (e) {}
 	var pad = 6, w = bb.width + 2 * pad, h = bb.height + 2 * pad;
-	root.setAttribute("viewBox", (bb.x - pad) + " " + (bb.y - pad) + " " + w + " " + h);
+	root.setAttribute("viewBox", (bb.x + tx - pad) + " " + (bb.y + ty - pad) + " " + w + " " + h);
 	root.removeAttribute("height");   // with width 100%, the height follows the viewBox's shape
 	root.style.height = "auto";
 }

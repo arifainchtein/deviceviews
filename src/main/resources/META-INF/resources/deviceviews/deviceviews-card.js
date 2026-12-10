@@ -307,6 +307,9 @@ function buildTelepathonCardView(telepathon, idSuffix) {
 			var pumpOnDW = findPW("Pump On"), pumpFaultDW = findPW("Pump Fault");
 			if (pumpOnDW) parts.push('Pump:' + (pumpFaultDW && String(pumpFaultDW["Value"]) === "true" ? '<span style="color:#c62828;font-weight:bold;">FAULT</span>'
 				: (String(pumpOnDW["Value"]) === "true" ? '<span style="color:#27ae60;font-weight:bold;">ON</span>' : 'off')));
+			// battery over-temperature alarm (2026-12-10): first on the card, so it is seen in the list
+			var batHotDW = findPW("Battery Too Hot");
+			if (batHotDW && String(batHotDW["Value"]) === "true") parts.unshift('<span style="background:#c62828;color:#fff;font-weight:bold;padding:0 4px;border-radius:3px;">BATTERY TOO HOT</span>');
 			addPart('Flow', findPW("Flow Rate"));
 			for (var gsi = 0; gsi < denes.length; gsi++) {
 				if (String(denes[gsi]["Name"]).indexOf("Sensor ") !== 0) continue;

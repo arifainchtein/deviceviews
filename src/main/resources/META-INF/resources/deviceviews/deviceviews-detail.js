@@ -1174,6 +1174,13 @@ function buildGloriaContent(telepathon) {
 	html += '</div>';
 	if (fault) html += '<div style="background:#c62828;color:#fff;border-radius:4px;padding:4px 8px;margin-bottom:8px;font-weight:bold;">Pump stopped: it ran with no flow (dry-run protection). Press START on Gloria or clear it on its page.</div>';
 	if (emergency) html += '<div style="background:#e67e22;color:#fff;border-radius:4px;padding:4px 8px;margin-bottom:8px;font-weight:bold;">Main switch is OFF, pump will not run.</div>';
+	// Battery over-temperature (2026-12-10, GloriaDataDeserializer "Battery Too Hot" / "Battery Alarm Temperature")
+	var batteryHotDW = findDW(pw, "Battery Too Hot"), batteryAlarmDW = findDW(pw, "Battery Alarm Temperature");
+	var batteryTempDW = findDW(pw, "Battery Temperature");
+	if (isTrue(batteryHotDW)) html += '<div style="background:#c62828;color:#fff;border-radius:4px;padding:8px;margin-bottom:8px;font-weight:bold;font-size:15px;">' +
+		'BATTERY TOO HOT: ' + (batteryTempDW ? parseFloat(batteryTempDW["Value"]).toFixed(1) + ' &deg;C' : '?') +
+		(batteryAlarmDW ? ', at or above its alarm of ' + parseFloat(batteryAlarmDW["Value"]).toFixed(1) + ' &deg;C' : '') +
+		'. Check the battery, the charger and the shed ventilation.</div>';
 	html += gloriaLedRow(pw);
 
 	html += '<ul class="nav nav-pills" style="margin-bottom:10px;">';
@@ -1258,7 +1265,10 @@ function buildGloriaContent(telepathon) {
 		{ title: "Battery Chart", dwNames: ["Battery Voltage", "Battery Current"], dwUnits: ["V", "mA"] }]);
 	var powerRows = row('Solar Voltage', solarDW, 'Purpose') + row('Solar Current', findDW(pw, 'Solar Current'), 'Purpose') +
 		row('Battery Voltage', battDW, 'Purpose') + row('Battery Current', findDW(pw, 'Battery Current'), 'Purpose') +
-		row('Battery Temperature', findDW(pw, 'Battery Temperature'), 'Purpose') +
+		row('Battery Temperature', batteryTempDW, 'Purpose') +
+		(batteryAlarmDW ? textRow('Battery Temperature Alarm', parseFloat(batteryAlarmDW["Value"]) > 0
+			? (isTrue(batteryHotDW) ? '<span style="color:#c62828;">TOO HOT</span>, alarm at ' : 'ok, alarm at ') + parseFloat(batteryAlarmDW["Value"]).toFixed(1) + ' &deg;C'
+			: 'off') : '') +
 		plainRow('Charge Stage', stageDW);
 	var socVal = DeviceViewsHost.setting(tpName, DENEWORD_PULSE_TASK_BATTERY_SOC_LIVE);
 	if (socVal !== null && socVal !== undefined) powerRows += textRow('Battery SOC', parseFloat(socVal).toFixed(1) + '%');
