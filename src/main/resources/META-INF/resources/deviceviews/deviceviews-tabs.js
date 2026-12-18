@@ -25,7 +25,13 @@
 //     builtIn: [{id: "map", name: "Map", available: fn, show: fn, hide: fn}],   // the host's own views; creator: true
 //                                                         // draws one with "+ New tab" at the right (e.g. "+ Area");
 //                                                         // settings: true draws it as a cog at the far right (its
-//                                                         // name is the tooltip; e.g. the Analysis settings)
+//                                                         // name is the tooltip; e.g. the Analysis settings);
+//                                                         // icon: an <svg> string to draw instead of the cog.
+//                                                         // Clicking a settings pill that is showing closes it
+//                                                         // (back to the pill shown before; tabs.closeSettings()
+//                                                         // does the same). status: function() -> "green" |
+//                                                         // "yellow" | "red" | "" colours an ordinary pill (e.g.
+//                                                         // an area's care, 2026-12-18); statusTitle: its tooltip
 //     tabs: [{id, name, items}],                          // the farm's tabs
 //     canEdit: true,                                      // show "+ New tab" and "Edit"
 //     needsCode: true,                                    // saving asks for the authenticator code (or a
@@ -38,6 +44,7 @@
 //   });
 //   tabs.refresh();   // new telepathons: redraw the values
 //   tabs.setTabs(t);  // the tabs changed elsewhere
+//   DeviceViewsTabs.areaCare(c, "yyyy-MM-dd")   an area's care colour for a builtIn pill's status (2026-12-18), below
 //
 // Water networks (2026-11-20, deviceviews-waternetwork.js; load it before this file): a pill per network after the
 // tabs, and "+ Water network" after "+ New tab". Pass
@@ -114,6 +121,13 @@ var DeviceViewsTabs = (function() {
 			'.dvt-pills .dvt-pill.dvt-cog{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;color:var(--dvt-muted,#5f6b64)}' +
 			'.dvt-pills .dvt-pill.dvt-cog.dvt-on{color:var(--dvt-accent-text,#fff)}' +
 			'.dvt-pills .dvt-pill.dvt-cog svg{width:20px;height:20px;display:block}' +
+			// a builtIn pill's status (2026-12-18): tinted with a coloured edge; filled when it is showing
+			'.dvt-pills .dvt-pill.dvt-st-green{background:#e3f5e8;border-color:#2f9e44;color:#1e5f2c}' +
+			'.dvt-pills .dvt-pill.dvt-st-yellow{background:#fdf3cf;border-color:#e0a800;color:#5c4500}' +
+			'.dvt-pills .dvt-pill.dvt-st-red{background:#fbe2d9;border-color:#d9480f;color:#8a2c06}' +
+			'.dvt-pills .dvt-pill.dvt-st-green.dvt-on{background:#2f9e44;border-color:#2f9e44;color:#fff}' +
+			'.dvt-pills .dvt-pill.dvt-st-yellow.dvt-on{background:#f0b400;border-color:#f0b400;color:#3b2f00}' +
+			'.dvt-pills .dvt-pill.dvt-st-red.dvt-on{background:#d9480f;border-color:#d9480f;color:#fff}' +
 			'.dvt-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}' +
 			'.dvt-head h2{margin:0;font-size:18px;font-weight:700}' +
 			'.dvt-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}' +
@@ -311,6 +325,15 @@ var DeviceViewsTabs = (function() {
 			return null;
 		}
 
+		// the pill shown before a settings pill was opened, to go back to when it is closed
+		var beforeSettings = null;
+		function isSettings(id) { return builtIn.some(function(b) { return b.settings && b.id === id; }); }
+		function closeSettings() {
+			if (!isSettings(active)) return;
+			active = beforeSettings && !isSettings(beforeSettings) ? beforeSettings : null;   // null: settle() takes the first
+			remember(); draw();
+		}
+
 		function availableBuiltIns() {
 			return builtIn.filter(function(b) { return !b.available || b.available(); });
 		}
@@ -334,13 +357,15 @@ var DeviceViewsTabs = (function() {
 		function drawPills() {
 			o.pills.textContent = '';
 			o.pills.classList.add('dvt-pills');
-			var all = availableBuiltIns().filter(function(b) { return !b.creator && !b.settings; }).map(function(b) { return {id: b.id, name: b.name}; })
+			var all = availableBuiltIns().filter(function(b) { return !b.creator && !b.settings; })
+				.map(function(b) { return {id: b.id, name: b.name, status: b.status ? b.status() : '', statusTitle: b.statusTitle ? b.statusTitle() : ''}; })
 				.concat(hasWeather() ? [{id: WEATHER_PILL, name: 'Weather'}] : [])
 				.concat(tabs.map(function(t) { return {id: 'tab-' + t.id, name: t.name}; }))
 				.concat(wnOn() ? networks.map(function(n) { return {id: 'wn-' + n.id, name: n.name, water: true}; }) : [])
 				.concat(wnOn() && wnInstances[WN_NEW] ? [{id: WN_NEW, name: wnInstances[WN_NEW].name(), water: true}] : []);
 			all.forEach(function(p) {
-				var b = el('button', 'dvt-pill' + (p.id === active && !editing ? ' dvt-on' : ''), p.name);
+				var b = el('button', 'dvt-pill' + (p.status ? ' dvt-st-' + p.status : '') + (p.id === active && !editing ? ' dvt-on' : ''), p.name);
+				if (p.statusTitle) b.title = p.statusTitle;
 				if (p.water) b.insertBefore(droplet(), b.firstChild);
 				b.type = 'button';
 				b.setAttribute('aria-pressed', String(p.id === active && !editing));
@@ -386,8 +411,13 @@ var DeviceViewsTabs = (function() {
 				b.title = p.name;
 				b.setAttribute('aria-label', p.name);
 				b.setAttribute('aria-pressed', String(on));
-				b.innerHTML = COG_SVG;
-				b.addEventListener('click', function() { editing = null; active = p.id; remember(); draw(); });
+				b.setAttribute('data-pill', p.id);
+				b.innerHTML = p.icon || COG_SVG;
+				b.addEventListener('click', function() {
+					if (on) { closeSettings(); return; }   // showing: a second click closes it
+					if (!isSettings(active)) beforeSettings = active;
+					editing = null; active = p.id; remember(); draw();
+				});
 				o.pills.appendChild(b);
 			});
 			// nothing to choose between: no pills
@@ -882,9 +912,46 @@ var DeviceViewsTabs = (function() {
 				if (!editing) draw(); else drawPills();
 			},
 			// the host's own views changed (e.g. the map was switched off)
-			redraw: draw
+			redraw: draw,
+			// close the settings pill that is showing, back to the pill before it (2026-12-18)
+			closeSettings: closeSettings
 		};
 	}
 
-	return {create: create, forecastName: forecastName};
+	// ---- an area's care colour (2026-12-18), as Annabelle's Field Records work it out (FieldSubjects.areaCare) ----
+	// c: {irrigateEveryDays?, fertilizeEveryDays?, irrigateAtTemperature?, dayTemperature?: {date, max},
+	//     lastIrrigated, lastFertilized: "yyyy-MM-dd" of the plant or bed that waited longest, null when one never had it,
+	//     plants: how many}; today: "yyyy-MM-dd" (the farm's day).
+	// Every N days: up to N green, up to 2N yellow, more (or never) red. Irrigate at temperature: on a day whose forecast
+	// reaches it, red until every plant and bed was irrigated that day. The worst wins.
+	// -> {status: "green" | "yellow" | "red" | "", title: "Irrigated 4 days ago - every 3 · ..."} for a builtIn pill.
+	var CARE_ORDER = ['', 'green', 'yellow', 'red'];
+	function areaCare(c, today) {
+		var out = {status: '', title: ''}, parts = [];
+		if (!c || !(c.plants > 0)) return out;
+		function worse(st) { if (CARE_ORDER.indexOf(st) > CARE_ORDER.indexOf(out.status)) out.status = st; }
+		function daysSince(d) {
+			if (!d) return null;
+			var a = Date.UTC(+d.substr(0, 4), +d.substr(5, 2) - 1, +d.substr(8, 2)), b = Date.UTC(+today.substr(0, 4), +today.substr(5, 2) - 1, +today.substr(8, 2));
+			return Math.max(0, Math.round((b - a) / 86400000));
+		}
+		function when(d) { return d === null ? 'never' : d === 0 ? 'today' : d === 1 ? '1 day ago' : d + ' days ago'; }
+		[['Irrigated', 'irrigateEveryDays', 'lastIrrigated'], ['Fertilized', 'fertilizeEveryDays', 'lastFertilized']].forEach(function(k) {
+			var every = c[k[1]];
+			if (!(every > 0)) return;
+			var d = daysSince(c[k[2]]);
+			worse(d === null || d > 2 * every ? 'red' : d > every ? 'yellow' : 'green');
+			parts.push(k[0] + ' ' + when(d) + ' - every ' + every);
+		});
+		var hot = c.irrigateAtTemperature, day = c.dayTemperature;
+		if (hot !== undefined && hot !== null && day && day.date === today && day.max >= hot) {
+			var all = c.lastIrrigated === today;
+			worse(all ? 'green' : 'red');
+			parts.push('Hot day, ' + day.max + ' °C forecast: ' + (all ? 'all irrigated today' : 'not all irrigated today'));
+		}
+		out.title = parts.join(' · ');
+		return out;
+	}
+
+	return {create: create, forecastName: forecastName, areaCare: areaCare};
 })();
