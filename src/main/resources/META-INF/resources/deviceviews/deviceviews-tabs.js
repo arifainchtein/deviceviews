@@ -45,6 +45,7 @@
 //   tabs.refresh();   // new telepathons: redraw the values
 //   tabs.setTabs(t);  // the tabs changed elsewhere
 //   DeviceViewsTabs.areaCare(c, "yyyy-MM-dd")   an area's care colour for a builtIn pill's status (2026-12-18), below
+//   DeviceViewsTabs.rainDay(c, "yyyy-MM-dd")    the latest day whose rain counts as irrigation there (2026-12-20), or null
 //
 // Water networks (2026-11-20, deviceviews-waternetwork.js; load it before this file): a pill per network after the
 // tabs, and "+ Water network" after "+ New tab". Pass
@@ -921,7 +922,8 @@ var DeviceViewsTabs = (function() {
 	// ---- an area's care colour (2026-12-18), as Annabelle's Field Records work it out (FieldSubjects.areaCare) ----
 	// c: {irrigateEveryDays?, fertilizeEveryDays?, irrigateAtTemperature?, dayTemperature?: {date, max},
 	//     lastIrrigated, lastFertilized: "yyyy-MM-dd" of the plant or bed that waited longest, null when one never had it,
-	//     plants: how many}; today: "yyyy-MM-dd" (the farm's day).
+	//     plants: how many, rainCounts?, rainAtLeastMm?, rain?: {"yyyy-MM-dd": mm}}; today: "yyyy-MM-dd" (the farm's day).
+	// Rain (2026-12-20): in an area with rainCounts, a day with at least rainAtLeastMm of rain is an irrigation of all of it.
 	// Every N days: up to N green, up to 2N yellow, more (or never) red. Irrigate at temperature: on a day whose forecast
 	// reaches it, red until every plant and bed was irrigated that day. The worst wins.
 	// -> {status: "green" | "yellow" | "red" | "", title: "Irrigated 4 days ago - every 3 · ..."} for a builtIn pill.
@@ -936,16 +938,18 @@ var DeviceViewsTabs = (function() {
 			return Math.max(0, Math.round((b - a) / 86400000));
 		}
 		function when(d) { return d === null ? 'never' : d === 0 ? 'today' : d === 1 ? '1 day ago' : d + ' days ago'; }
+		var rain = rainDay(c, today), lastIrrigated = rain && (!c.lastIrrigated || rain > c.lastIrrigated) ? rain : c.lastIrrigated;
 		[['Irrigated', 'irrigateEveryDays', 'lastIrrigated'], ['Fertilized', 'fertilizeEveryDays', 'lastFertilized']].forEach(function(k) {
 			var every = c[k[1]];
 			if (!(every > 0)) return;
-			var d = daysSince(c[k[2]]);
+			var last = k[0] === 'Irrigated' ? lastIrrigated : c[k[2]];
+			var d = daysSince(last);
 			worse(d === null || d > 2 * every ? 'red' : d > every ? 'yellow' : 'green');
-			parts.push(k[0] + ' ' + when(d) + ' - every ' + every);
+			parts.push(k[0] + ' ' + when(d) + (k[0] === 'Irrigated' && rain && last === rain && last !== c.lastIrrigated ? ' (rain, ' + c.rain[rain] + ' mm)' : '') + ' - every ' + every);
 		});
 		var hot = c.irrigateAtTemperature, day = c.dayTemperature;
 		if (hot !== undefined && hot !== null && day && day.date === today && day.max >= hot) {
-			var all = c.lastIrrigated === today;
+			var all = lastIrrigated === today;
 			worse(all ? 'green' : 'red');
 			parts.push('Hot day, ' + day.max + ' °C forecast: ' + (all ? 'all irrigated today' : 'not all irrigated today'));
 		}
@@ -953,5 +957,13 @@ var DeviceViewsTabs = (function() {
 		return out;
 	}
 
-	return {create: create, forecastName: forecastName, areaCare: areaCare};
+	// The latest day, up to today, whose rain counts as irrigation in the area (FieldSubjects.lastRainDay), or null.
+	function rainDay(c, today) {
+		if (!c || !c.rainCounts || !c.rain) return null;
+		var least = c.rainAtLeastMm > 0 ? c.rainAtLeastMm : 5, best = null;
+		Object.keys(c.rain).forEach(function(d) { if (d <= today && c.rain[d] >= least && (best === null || d > best)) best = d; });
+		return best;
+	}
+
+	return {create: create, forecastName: forecastName, areaCare: areaCare, rainDay: rainDay};
 })();
