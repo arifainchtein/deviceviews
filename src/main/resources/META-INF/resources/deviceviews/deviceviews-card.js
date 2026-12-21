@@ -45,6 +45,9 @@ function computeTelepathonAgeStatus(telepathon) {
 	var statusColor;
 	if (name === "Chinampa" || deviceType === "Chinampa") {
 		statusColor = rangeColor(120, 240);
+	} else if (deviceType === "ChinampaWaterSensor") {
+		// read by the Chinampa Teleonome every pulse (about a minute) over WiFi (2026-12-21)
+		statusColor = rangeColor(180, 600);
 	} else if (deviceType === "Annabelle") {
 		// her status comes when something is new, and at least every 10 minutes (firmware 10)
 		statusColor = rangeColor(720, 1500);
@@ -142,6 +145,9 @@ function buildTelepathonCardView(telepathon, idSuffix) {
 	var statusColor;
 	if (name === "Chinampa" || deviceType === "Chinampa") {
 		statusColor = rangeColor(120, 240);
+	} else if (deviceType === "ChinampaWaterSensor") {
+		// read by the Chinampa Teleonome every pulse (about a minute) over WiFi (2026-12-21)
+		statusColor = rangeColor(180, 600);
 	} else if (deviceType === "Annabelle") {
 		// her status comes when something is new, and at least every 10 minutes (firmware 10)
 		statusColor = rangeColor(720, 1500);
@@ -317,6 +323,11 @@ function buildTelepathonCardView(telepathon, idSuffix) {
 				for (var gwi = 0; gwi < gsw.length; gwi++) if (gsw[gwi]["Name"] === "Moisture") moistDW = gsw[gwi];
 				if (moistDW) { addPart('Soil', moistDW); break; }
 			}
+		} else if (deviceType === "ChinampaWaterSensor") {
+			// a Chinampa water board (2026-12-21): what the fish need, at a glance
+			addPart('pH', findPW("pH"));
+			addPart('Water', findPW("Water Temperature"));
+			addPart('DO', findPW("Dissolved Oxygen"));
 		} else if (deviceType === "Annabelle") {
 			parts.push(annabelleWeatherSummary(purposeWords));
 		} else if (deviceType === "Cleotilde") {
@@ -326,6 +337,16 @@ function buildTelepathonCardView(telepathon, idSuffix) {
 			sensorLineHtml = parts.join('&nbsp;&nbsp;');
 		}
 	})();
+
+	if (deviceType === "ChinampaWaterSensor") {
+		// 6th line: the rest of the water and the board's WiFi; an empty reading (e.g. no tank level sensor) is left out
+		var wsParts = [];
+		[["DO Saturation", "DO"], ["Tank Level", "Tank"], ["WiFi RSSI", "WiFi"]].forEach(function(k) {
+			var dw = findPW(k[0]);
+			if (dw) wsParts.push(k[1] + ' ' + dw["Value"] + (dw["Units"] ? ' ' + dw["Units"] : ''));
+		});
+		statusExtra = wsParts.join(' &middot; ');
+	}
 
 	var detailHtml = buildTelepathonDetailView(telepathon, idSuffix, deviceType);
 

@@ -47,7 +47,17 @@ function deviceViewsLocationOf(telepathon) {
 	return {latitude: lat, longitude: lon};
 }
 
+// Devices that stay inside a building and never send GPS (2026-12-21, Ari): a Chinampa water board sits in the
+// greenhouse next to its Teleonome, so "No GPS" would only be noise on its card and popup.
+var DEVICE_VIEWS_NO_GPS_EXPECTED = {"ChinampaWaterSensor": true};
+
 function deviceViewsMissingLocation(telepathon) {
+	var type = '';
+	((telepathon && telepathon["Denes"]) || []).forEach(function(d) {
+		if (d["Name"] !== "Configuration") return;
+		(d["DeneWords"] || []).forEach(function(w) { if (w["Name"] === "Device Type Id") type = String(w["Value"]); });
+	});
+	if (DEVICE_VIEWS_NO_GPS_EXPECTED[type]) return false;
 	var known = DeviceViewsHost.isLocated(telepathon);
 	if (known === true || known === false) return !known;
 	return deviceViewsLocationOf(telepathon) === null;
