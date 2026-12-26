@@ -26,6 +26,7 @@ var DeviceViewsWeather = (function() {
 
 	var DENE = "Weather Forecast";
 	var STALE_SECONDS = 3 * 3600;   // she downloads hourly: three hours old means something is wrong
+	var STRONG_WIND_KMH = 39;
 	var DAYS = ["today", "tomorrow", "the day after", "in 3 days", "in 4 days"];
 	var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 	var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -99,7 +100,7 @@ var DeviceViewsWeather = (function() {
 
 	// The cards: first the next 24 hours (2026-11-12, Ari: 8 three-hour slots, what the field devices are sent
 	// over LoRa - "today" alone was only what was left of it, e.g. 5 slots at 11:00), then one per day from
-	// tomorrow. Each: {key, label, sub, slots, min, max, rain, pop, wind, code}.
+	// tomorrow. Each: {key, label, sub, slots, min, max, rain, pop, wind (its strongest), cloud (its average), code}.
 	function days(f) {
 		var byKey = {}, out = [];
 		var todayKey = local(f, Date.now() / 1000).key;
@@ -125,6 +126,7 @@ var DeviceViewsWeather = (function() {
 			day.rain = day.slots.reduce(function(sum, s) { return sum + (s.rain || 0); }, 0);
 			day.pop = Math.max.apply(null, day.slots.map(function(s) { return s.pop || 0; }));
 			day.wind = Math.max.apply(null, day.slots.map(function(s) { return s.wind || 0; }));
+			day.cloud = day.slots.reduce(function(sum, s) { return sum + (s.cloudiness || 0); }, 0) / day.slots.length;
 			day.code = worst(day.slots);
 		});
 		return out;
@@ -198,6 +200,8 @@ var DeviceViewsWeather = (function() {
 			'.dvw-day .dvw-min{color:var(--dvt-muted,#5f6b64);font-weight:600;font-size:14px;margin-left:4px}' +
 			'.dvw-day .dvw-rain{font-size:12px;color:#1b4f72}' +
 			'.dvw-day .dvw-dry{color:var(--dvt-muted,#5f6b64)}' +
+			'.dvw-day .dvw-air{font-size:12px;color:var(--dvt-muted,#5f6b64);font-variant-numeric:tabular-nums}' +
+			'.dvw-day .dvw-windy{color:#b9770e;font-weight:700}' +
 			'.dvw-frost{display:inline-block;font-size:10px;font-weight:700;color:#1b4f72;background:#d6eaf8;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:middle}' +
 			'.dvw-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}' +
 			'.dvw-hours{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}' +
@@ -291,6 +295,15 @@ var DeviceViewsWeather = (function() {
 			b.appendChild(day.rain >= 0.1
 				? el("div", "dvw-rain", mm(day.rain) + " mm, " + Math.round(day.pop) + "%")
 				: el("div", "dvw-rain dvw-dry", Math.round(day.pop) > 0 ? "Dry, " + Math.round(day.pop) + "%" : "Dry"));
+			// wind and cloud (2026-12-27, Ari: 38 C with a strong wind is not 38 C without one - fire): the day's strongest
+			// wind, standing out from 39 km/h ("strong" on the Beaufort scale), and its average cloud
+			var wind = kmh(day.wind);
+			var w = el("div", "dvw-air" + (wind >= STRONG_WIND_KMH ? " dvw-windy" : ""), "Wind " + wind + " km/h");
+			w.title = "The strongest wind of the day's 3-hour forecasts; gusts are higher";
+			b.appendChild(w);
+			var cl = el("div", "dvw-air", "Cloud " + Math.round(day.cloud) + "%");
+			cl.title = "The day's average cloud cover";
+			b.appendChild(cl);
 			cards.appendChild(b);
 		});
 		root.appendChild(cards);

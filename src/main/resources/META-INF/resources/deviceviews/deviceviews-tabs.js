@@ -45,6 +45,7 @@
 //   tabs.refresh();   // new telepathons: redraw the values
 //   tabs.setTabs(t);  // the tabs changed elsewhere
 //   DeviceViewsTabs.areaCare(c, "yyyy-MM-dd")   an area's care colour for a builtIn pill's status (2026-12-18), below
+//   DeviceViewsTabs.schedule / scheduleDue / scheduleNext   the accepted irrigation schedule (2026-12-27), below
 //   DeviceViewsTabs.rainDay(c, "yyyy-MM-dd")    the latest day whose rain counts as irrigation there (2026-12-20), or null
 //
 // Water networks (2026-11-20, deviceviews-waternetwork.js; load it before this file): a pill per network after the
@@ -926,6 +927,9 @@ var DeviceViewsTabs = (function() {
 	// Rain (2026-12-20): in an area with rainCounts, a day with at least rainAtLeastMm of rain is an irrigation of all of it.
 	// Every N days: up to N green, up to 2N yellow, more (or never) red. Irrigate at temperature: on a day whose forecast
 	// reaches it, red until every plant and bed was irrigated that day. The worst wins.
+	// Schedule (2026-12-27): c.schedule {last, days: {"yyyy-MM-dd": litres each}}, the irrigation schedule accepted on
+	// Annabelle, up to its last day, takes the place of both irrigation rules: green while nothing waits, yellow on a
+	// scheduled day until every plant and bed had it, red after that day.
 	// -> {status: "green" | "yellow" | "red" | "", title: "Irrigated 4 days ago - every 3 · ..."} for a builtIn pill.
 	var CARE_ORDER = ['', 'green', 'yellow', 'red'];
 	function areaCare(c, today) {
@@ -938,17 +942,23 @@ var DeviceViewsTabs = (function() {
 			return Math.max(0, Math.round((b - a) / 86400000));
 		}
 		function when(d) { return d === null ? 'never' : d === 0 ? 'today' : d === 1 ? '1 day ago' : d + ' days ago'; }
+		var plan = schedule(c, today);
+		if (plan) {
+			var due = scheduleDue(plan, c.lastIrrigated, today), next = scheduleNext(plan, today);
+			worse(!due ? 'green' : due < today ? 'red' : 'yellow');
+			parts.push('Accepted schedule: ' + (due ? 'to irrigate, due ' + due : next ? 'next irrigation ' + next : 'no more irrigation up to ' + c.schedule.last));
+		}
 		var rain = rainDay(c, today), lastIrrigated = rain && (!c.lastIrrigated || rain > c.lastIrrigated) ? rain : c.lastIrrigated;
 		[['Irrigated', 'irrigateEveryDays', 'lastIrrigated'], ['Fertilized', 'fertilizeEveryDays', 'lastFertilized']].forEach(function(k) {
 			var every = c[k[1]];
-			if (!(every > 0)) return;
+			if (!(every > 0) || (plan && k[0] === 'Irrigated')) return;
 			var last = k[0] === 'Irrigated' ? lastIrrigated : c[k[2]];
 			var d = daysSince(last);
 			worse(d === null || d > 2 * every ? 'red' : d > every ? 'yellow' : 'green');
 			parts.push(k[0] + ' ' + when(d) + (k[0] === 'Irrigated' && rain && last === rain && last !== c.lastIrrigated ? ' (rain, ' + c.rain[rain] + ' mm)' : '') + ' - every ' + every);
 		});
 		var hot = c.irrigateAtTemperature, day = c.dayTemperature;
-		if (hot !== undefined && hot !== null && day && day.date === today && day.max >= hot) {
+		if (!plan && hot !== undefined && hot !== null && day && day.date === today && day.max >= hot) {
 			var all = lastIrrigated === today;
 			worse(all ? 'green' : 'red');
 			parts.push('Hot day, ' + day.max + ' °C forecast: ' + (all ? 'all irrigated today' : 'not all irrigated today'));
@@ -965,5 +975,16 @@ var DeviceViewsTabs = (function() {
 		return best;
 	}
 
-	return {create: create, forecastName: forecastName, areaCare: areaCare, rainDay: rainDay};
+	// The accepted schedule's days while it is in force, {"yyyy-MM-dd": litres each} (empty: none to irrigate), or null.
+	function schedule(c, today) { return c && c.schedule && c.schedule.days && c.schedule.last >= today ? c.schedule.days : null; }
+	// The latest scheduled day up to today, unless last ("yyyy-MM-dd" or null, the last irrigation) is on it or since; or null.
+	function scheduleDue(days, last, today) {
+		var day = Object.keys(days).filter(function(d) { return d <= today; }).sort().pop() || null;
+		return day && (!last || last < day) ? day : null;
+	}
+	// The next scheduled day after that one, or null.
+	function scheduleNext(days, after) { return Object.keys(days).filter(function(d) { return d > after; }).sort()[0] || null; }
+
+	return {create: create, forecastName: forecastName, areaCare: areaCare, rainDay: rainDay,
+		schedule: schedule, scheduleDue: scheduleDue, scheduleNext: scheduleNext};
 })();
