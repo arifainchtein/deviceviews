@@ -32,7 +32,11 @@
 //                                                         // does the same). status: function() -> "green" |
 //                                                         // "yellow" | "red" | "" colours an ordinary pill (e.g.
 //                                                         // an area's care, 2026-12-18); statusTitle: its tooltip
-//     tabs: [{id, name, items}],                          // the farm's tabs
+//                                                         // area + values (2026-12-31): a view that can hold tabs:
+//                                                         // area is its name, values() the element, inside the
+//                                                         // host's own view, where their tiles go
+//     tabs: [{id, name, items, area}],                    // the farm's tabs; one whose area is a builtIn's shows its
+//                                                         // tiles there, with the same editor, and has no pill
 //     canEdit: true,                                      // show "+ New tab" and "Edit"
 //     needsCode: true,                                    // saving asks for the authenticator code (or a
 //                                                         // function: false while the host knows it was just given)
@@ -336,6 +340,31 @@ var DeviceViewsTabs = (function() {
 			remember(); draw();
 		}
 
+		// Tabs shown in an area (2026-12-31, Ari: the Greenhouse tab's values belong in the Greenhouse area). A tab whose
+		// area is not there (renamed, deleted) keeps its own pill, so it is never lost.
+		function areaViews() { return availableBuiltIns().filter(function(b) { return b.area && b.values; }); }
+		function areaViewOf(tab) { return tab && tab.area ? areaViews().filter(function(b) { return b.area === tab.area; })[0] || null : null; }
+		function pillTabs() { return tabs.filter(function(t) { return !areaViewOf(t); }); }
+		function drawAreaValues(view) {
+			var holder = view.values();
+			if (!holder) return;
+			var mine = tabs.filter(function(t) { return areaViewOf(t) === view; });
+			mine.forEach(function(t) {
+				var box = el('div');
+				box.style.marginBottom = '14px';
+				drawTab(t, box);
+				holder.appendChild(box);
+			});
+			if (!mine.length && o.canEdit) {
+				var add = el('button', 'btn btn-default btn-sm', '+ Values from devices');
+				add.type = 'button';
+				add.style.marginBottom = '10px';
+				add.addEventListener('click', function() { openEditor(null, view.area); });
+				holder.appendChild(add);
+			}
+			holder.hidden = !holder.firstChild;   // read-only and no values: no empty box
+		}
+
 		function availableBuiltIns() {
 			return builtIn.filter(function(b) { return !b.available || b.available(); });
 		}
@@ -343,7 +372,7 @@ var DeviceViewsTabs = (function() {
 		// The pill to show: the one chosen before when it is still there, else the first.
 		function settle() {
 			var ids = availableBuiltIns().map(function(b) { return b.id; }).concat(hasWeather() ? [WEATHER_PILL] : [])
-				.concat(tabs.map(function(t) { return 'tab-' + t.id; }))
+				.concat(pillTabs().map(function(t) { return 'tab-' + t.id; }))
 				.concat(wnOn() ? networks.map(function(n) { return 'wn-' + n.id; }) : [])
 				.concat(wnOn() && wnInstances[WN_NEW] ? [WN_NEW] : []);
 			if (active === 'new' && o.canEdit) return;
@@ -362,7 +391,7 @@ var DeviceViewsTabs = (function() {
 			var all = availableBuiltIns().filter(function(b) { return !b.creator && !b.settings; })
 				.map(function(b) { return {id: b.id, name: b.name, status: b.status ? b.status() : '', statusTitle: b.statusTitle ? b.statusTitle() : ''}; })
 				.concat(hasWeather() ? [{id: WEATHER_PILL, name: 'Weather'}] : [])
-				.concat(tabs.map(function(t) { return {id: 'tab-' + t.id, name: t.name}; }))
+				.concat(pillTabs().map(function(t) { return {id: 'tab-' + t.id, name: t.name}; }))
 				.concat(wnOn() ? networks.map(function(n) { return {id: 'wn-' + n.id, name: n.name, water: true}; }) : [])
 				.concat(wnOn() && wnInstances[WN_NEW] ? [{id: WN_NEW, name: wnInstances[WN_NEW].name(), water: true}] : []);
 			all.forEach(function(p) {
@@ -431,6 +460,10 @@ var DeviceViewsTabs = (function() {
 			drawPills();
 			availableBuiltIns().forEach(function(b) { if (b.id !== active || editing) b.hide(); });
 			builtIn.forEach(function(b) { if (b.available && !b.available()) b.hide(); });
+			builtIn.forEach(function(b) {   // one element may serve every area
+				var v = b.values ? b.values() : null;
+				if (v) { v.textContent = ''; v.hidden = true; }
+			});
 			o.editor.hidden = !editing;
 			var tab = !editing && active && active.indexOf('tab-') === 0 ? tabById(active.substring(4)) : null;
 			var weather = !editing && active === WEATHER_PILL && hasWeather();
@@ -440,14 +473,13 @@ var DeviceViewsTabs = (function() {
 			if (editing) drawEditor();
 			else if (wn) { if (wnShowing !== active) { wnShowing = active; wn.render(); } else wn.refresh(); }
 			else if (weather) DeviceViewsWeather.render(o.view, telepathons());
-			else if (tab) drawTab(tab);
-			else availableBuiltIns().forEach(function(b) { if (b.id === active) b.show(); });
+			else if (tab) { o.view.textContent = ''; drawTab(tab, o.view); }
+			else availableBuiltIns().forEach(function(b) { if (b.id === active) { b.show(); if (b.area && b.values) drawAreaValues(b); } });
 		}
 
 		// ---- one tab: a tile per value ----
-		function drawTab(tab) {
+		function drawTab(tab, view) {
 			var list = telepathons();
-			o.view.textContent = '';
 			var head = el('div', 'dvt-head');
 			head.appendChild(el('h2', null, tab.name));
 			if (o.canEdit) {
@@ -456,14 +488,14 @@ var DeviceViewsTabs = (function() {
 				edit.addEventListener('click', function() { openEditor(tab); });
 				head.appendChild(edit);
 			}
-			o.view.appendChild(head);
+			view.appendChild(head);
 			if (!tab.items.length) {
-				o.view.appendChild(el('p', 'dvt-empty', 'This tab shows nothing yet.' + (o.canEdit ? ' Press Edit to pick its values.' : '')));
+				view.appendChild(el('p', 'dvt-empty', 'This tab shows nothing yet.' + (o.canEdit ? ' Press Edit to pick its values.' : '')));
 				return;
 			}
 			var tiles = el('div', 'dvt-tiles');
 			tab.items.forEach(function(item) { tiles.appendChild(tile(item, list)); });
-			o.view.appendChild(tiles);
+			view.appendChild(tiles);
 		}
 
 		function tile(item, list) {
@@ -562,8 +594,9 @@ var DeviceViewsTabs = (function() {
 		}
 
 		// ---- the editor: the tab's name and its values ----
-		function openEditor(tab) {
-			editing = tab ? {id: tab.id, name: tab.name, items: JSON.parse(JSON.stringify(tab.items))} : {id: null, name: '', items: []};
+		function openEditor(tab, area) {   // area: a new tab for that area
+			editing = tab ? {id: tab.id, name: tab.name, items: JSON.parse(JSON.stringify(tab.items)), area: tab.area || ''}
+				: {id: null, name: area ? area + ' Data' : '', items: [], area: area || ''};
 			draw();
 			o.editor.scrollIntoView({behavior: 'smooth', block: 'start'});
 		}
@@ -585,6 +618,22 @@ var DeviceViewsTabs = (function() {
 			name.value = editing.name;
 			name.addEventListener('input', function() { editing.name = name.value; });
 			e.appendChild(name);
+
+			var areas = areaViews().map(function(b) { return b.area; });
+			if (areas.length) {
+				var whereLabel = el('label', null, 'Show it');
+				whereLabel.setAttribute('for', 'dvt-area');
+				whereLabel.style.marginTop = '10px';
+				e.appendChild(whereLabel);
+				var where = el('select', 'form-control');
+				where.id = 'dvt-area';
+				where.appendChild(new Option('As its own tab', ''));
+				areas.forEach(function(a) { where.appendChild(new Option('In the area ' + a, a)); });
+				if (editing.area && areas.indexOf(editing.area) < 0) where.appendChild(new Option('In the area ' + editing.area + ' (not there now)', editing.area));
+				where.value = editing.area || '';
+				where.addEventListener('change', function() { editing.area = where.value; });
+				e.appendChild(where);
+			}
 
 			e.appendChild(el('div', 'dvt-section', 'Values'));
 			var rows = el('div');
@@ -868,7 +917,10 @@ var DeviceViewsTabs = (function() {
 				codeAsked = false;
 				tabs = r.tabs || tabs;
 				editing = null;
-				active = id == null ? null : 'tab-' + id;
+				var view = id == null ? null : areaViewOf(tabById(id));
+				if (view) active = view.id;
+				else if (id != null) active = 'tab-' + id;
+				else if (active && active.indexOf('tab-') === 0) active = null;   // removed; in an area, the area stays
 				remember();
 				draw();
 			}
@@ -883,7 +935,7 @@ var DeviceViewsTabs = (function() {
 					if (item.alerts) item.alerts = item.alerts.filter(function(a) { return typeof a.value === 'number' && !isNaN(a.value); });
 				});
 				busy(true);
-				o.save({id: editing.id, name: n, items: editing.items}, code ? code.value.trim() : '').then(function(r) {
+				o.save({id: editing.id, name: n, items: editing.items, area: editing.area || ''}, code ? code.value.trim() : '').then(function(r) {
 					done(r, r.id != null ? r.id : editing.id);
 				}).catch(failed).then(function() { busy(false); });
 			});
