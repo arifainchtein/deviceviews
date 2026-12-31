@@ -486,7 +486,17 @@ var DeviceViewsTabs = (function() {
 				var edit = el('button', 'btn btn-default btn-sm', 'Edit');
 				edit.type = 'button';
 				edit.addEventListener('click', function() { openEditor(tab); });
-				head.appendChild(edit);
+				var buttons = el('div');
+				if (!areaViewOf(tab) && areaViews().length && tab.items.length) {
+					var copy = el('button', 'btn btn-default btn-sm', 'Copy to an area');
+					copy.type = 'button';
+					copy.title = 'Show the same values, names, charts and colours in an area; this tab stays';
+					copy.style.marginRight = '8px';
+					copy.addEventListener('click', function() { openCopy(tab); });
+					buttons.appendChild(copy);
+				}
+				buttons.appendChild(edit);
+				head.appendChild(buttons);
 			}
 			view.appendChild(head);
 			if (!tab.items.length) {
@@ -596,9 +606,26 @@ var DeviceViewsTabs = (function() {
 		// ---- the editor: the tab's name and its values ----
 		function openEditor(tab, area) {   // area: a new tab for that area
 			editing = tab ? {id: tab.id, name: tab.name, items: JSON.parse(JSON.stringify(tab.items)), area: tab.area || ''}
-				: {id: null, name: area ? area + ' Data' : '', items: [], area: area || ''};
+				: {id: null, name: area ? areaDataName(area) : '', items: [], area: area || ''};
 			draw();
 			o.editor.scrollIntoView({behavior: 'smooth', block: 'start'});
+		}
+
+		// "Copy to an area" (2026-12-31): the editor with a copy of the tab, for the area its name begins with (GreenhouseDat:
+		// Greenhouse), else the first; Save makes it, the tab stays as it is.
+		function openCopy(tab) {
+			var areas = areaViews().map(function(b) { return b.area; });
+			var area = areas.filter(function(a) { return tab.name.toLowerCase().indexOf(a.toLowerCase()) === 0; })[0] || areas[0];
+			editing = {id: null, name: areaDataName(area), items: JSON.parse(JSON.stringify(tab.items)), area: area, copyOf: tab.name};
+			draw();
+			o.editor.scrollIntoView({behavior: 'smooth', block: 'start'});
+		}
+		// "Greenhouse Data", or "Greenhouse Data 2".. when there is one: a tab's name is its place in the Denome
+		function areaDataName(area) {
+			var base = area + ' Data', name = base, n = 2;
+			function taken(t) { return t.name.toLowerCase() === name.toLowerCase() || String(t.id).toLowerCase() === name.toLowerCase(); }
+			while (tabs.some(taken)) name = base + ' ' + (n++);
+			return name;
 		}
 
 		function drawEditor() {
@@ -606,7 +633,7 @@ var DeviceViewsTabs = (function() {
 			var e = o.editor;
 			e.textContent = '';
 			e.classList.add('dvt-editor');
-			e.appendChild(el('h2', null, editing.id == null ? 'New tab' : 'Change “' + editing.name + '”'));
+			e.appendChild(el('h2', null, editing.copyOf ? 'Copy “' + editing.copyOf + '” to an area' : editing.id == null ? 'New tab' : 'Change “' + editing.name + '”'));
 
 			var nameLabel = el('label', null, 'Name');
 			nameLabel.setAttribute('for', 'dvt-name');
@@ -631,7 +658,11 @@ var DeviceViewsTabs = (function() {
 				areas.forEach(function(a) { where.appendChild(new Option('In the area ' + a, a)); });
 				if (editing.area && areas.indexOf(editing.area) < 0) where.appendChild(new Option('In the area ' + editing.area + ' (not there now)', editing.area));
 				where.value = editing.area || '';
-				where.addEventListener('change', function() { editing.area = where.value; });
+				where.addEventListener('change', function() {
+					// a name made from the area follows it; one typed by hand stays
+					if (editing.id == null && editing.area && where.value && editing.name === areaDataName(editing.area)) name.value = editing.name = areaDataName(where.value);
+					editing.area = where.value;
+				});
 				e.appendChild(where);
 			}
 
