@@ -1053,17 +1053,18 @@ function gloriaLedRow(pw) {
 	var sensors = parseInt(v("RS485 Sensors")) || 0, missing = parseInt(v("RS485 Sensors Missing")) || 0;
 	var auto = v("Pump Mode") === "AUTO", pumpOn = v("Pump On") === "true", fault = v("Pump Fault") === "true";
 	var switchOff = v("Emergency Switch Open") === "true", stale = v("Pump Reason") === "off: stale data";
+	var noPump = v("Pump Fitted") === "false";  // a Gloria that only reads RS485 sensors (2027-01-01)
 	var leds = [
 		{ name: 'WiFi', c: wifi === "1" ? GREEN : wifi === "3" ? BLUE : wifi === "2" ? ORANGE : OFF,
 			t: wifi === "1" ? 'access point' : wifi === "3" ? 'internet' : wifi === "2" ? 'no internet' : 'off' },
 		{ name: 'LoRa', c: relay ? BLUE : GREEN, t: relay ? 'relay mode' : 'active' },
 		{ name: 'Annabelle', c: (opMode & 2) ? GREEN : RED, t: (opMode & 2) ? 'heard' : 'not heard' },
 		{ name: 'RTC Bat', c: rtc === null || rtc < 2.4 ? RED : rtc < 2.7 ? ORANGE : GREEN, t: rtc === null ? 'no reading' : rtc.toFixed(2) + ' V' },
-		{ name: 'Flow', c: flow > 0 ? BLUE : OFF, t: flow > 0 ? flow.toFixed(1) + ' L/min' : 'no flow' },
+		{ name: 'Flow', hide: v("Flow Rate") === null, c: flow > 0 ? BLUE : OFF, t: flow > 0 ? flow.toFixed(1) + ' L/min' : 'no flow' },
 		{ name: 'RS485', c: !sensors ? OFF : missing ? RED : GREEN, t: !sensors ? 'none' : missing ? missing + ' missing' : sensors + ' ok' },
-		{ name: 'Switch', c: switchOff ? YELLOW : GREEN, t: switchOff ? 'OFF' : 'on' },
-		{ name: 'Mode', c: auto ? GREEN : BLUE, t: auto ? 'AUTO' : 'MANUAL' },
-		{ name: 'Pump', c: pumpOn ? GREEN : OFF, t: pumpOn ? 'running' : 'off' }
+		{ name: 'Switch', hide: noPump, c: switchOff ? YELLOW : GREEN, t: switchOff ? 'OFF' : 'on' },
+		{ name: 'Mode', hide: noPump, c: auto ? GREEN : BLUE, t: auto ? 'AUTO' : 'MANUAL' },
+		{ name: 'Pump', hide: noPump, c: pumpOn ? GREEN : OFF, t: pumpOn ? 'running' : 'off' }
 	];
 	if (fault) {
 		leds[8].c = RED; leds[8].blink = true; leds[8].t = 'no flow';
@@ -1085,7 +1086,7 @@ function gloriaLedRow(pw) {
 			'<div style="font-size:10px;font-weight:bold;color:#2c3e50;line-height:1.2;">' + l.name + '</div>' +
 			'<div style="font-size:9px;color:#888;line-height:1.2;">' + l.t + '</div></div>';
 	}
-	function group(from, to) { return '<div style="display:flex;">' + leds.slice(from, to).map(cell).join('') + '</div>'; }
+	function group(from, to) { return '<div style="display:flex;">' + leds.slice(from, to).filter(function(l) { return !l.hide; }).map(cell).join('') + '</div>'; }
 	return '<div style="display:flex;flex-wrap:wrap;justify-content:center;column-gap:14px;row-gap:8px;margin:2px 0 10px 0;">' +
 		group(0, 4) + group(4, 8) + group(8, 9) + '</div>' +
 		(note ? '<div style="text-align:center;font-size:11px;color:#9a7400;margin:-4px 0 8px 0;">' + note + '</div>' : '');
@@ -1190,7 +1191,8 @@ function buildGloriaContent(telepathon) {
 
 	html += '<div class="tab-pane active" id="glo-status-' + safeId + '">';
 	html += '<div class="row" style="margin-bottom:8px;">';
-	html += tile('Pump', pumpOn ? 'ON' : 'off', '', fault ? '#c62828' : (pumpOn ? '#27ae60' : '#7f8c8d'));
+	var noPump = String((findDW(pw, "Pump Fitted") || {})["Value"]) === "false";  // sensors only (2027-01-01): no Pump tab
+	if (!noPump) html += tile('Pump', pumpOn ? 'ON' : 'off', '', fault ? '#c62828' : (pumpOn ? '#27ae60' : '#7f8c8d'));
 	if (flowDW) html += tile('Flow', parseFloat(flowDW["Value"]).toFixed(1), ' L/m', '#3498db');
 	// the first soil probe's moisture, when there is one
 	for (var si = 0; si < sensorDenes.length; si++) {
@@ -1207,8 +1209,8 @@ function buildGloriaContent(telepathon) {
 
 	var pill = 'font-size:12px;padding:3px 9px;';
 	html += '<ul class="nav nav-pills" style="margin-bottom:8px;flex-wrap:wrap;">';
-	html += '<li class="active" onclick="return teleonomeShowTab(\'glo-pump-' + safeId + '\', this)"><a href="#" style="' + pill + '">Pump</a></li>';
-	html += '<li onclick="return teleonomeShowTab(\'glo-soil-' + safeId + '\', this)"><a href="#" style="' + pill + '">Soil &amp; Rain</a></li>';
+	if (!noPump) html += '<li class="active" onclick="return teleonomeShowTab(\'glo-pump-' + safeId + '\', this)"><a href="#" style="' + pill + '">Pump</a></li>';
+	html += '<li' + (noPump ? ' class="active"' : '') + ' onclick="return teleonomeShowTab(\'glo-soil-' + safeId + '\', this)"><a href="#" style="' + pill + '">Sensors</a></li>';
 	html += '<li onclick="return teleonomeShowTab(\'glo-power-' + safeId + '\', this)"><a href="#" style="' + pill + '">Power</a></li>';
 	html += '<li onclick="return teleonomeShowTab(\'glo-mount-' + safeId + '\', this)"><a href="#" style="' + pill + '">Solar Mount</a></li>';
 	html += '<li onclick="return teleonomeShowTab(\'glo-comms-' + safeId + '\', this)"><a href="#" style="' + pill + '">Comms</a></li>';
@@ -1216,8 +1218,8 @@ function buildGloriaContent(telepathon) {
 	html += '</ul><div class="tab-content">';
 
 	// Pump: what the pump does and why, and the flow
-	html += '<div class="tab-pane active" id="glo-pump-' + safeId + '">';
-	html += chartGroup('Purpose', [{ title: "Flow Chart", dwNames: ["Flow Rate"], dwUnits: ["L/min"] }]);
+	html += '<div class="tab-pane' + (noPump ? '' : ' active') + '" id="glo-pump-' + safeId + '">';
+	if (flowDW) html += chartGroup('Purpose', [{ title: "Flow Chart", dwNames: ["Flow Rate"], dwUnits: ["L/min"] }]);
 	html += table(
 		textRow('Pump', pumpOn ? 'ON' : 'off') +
 		plainRow('Mode', pumpModeDW) +
@@ -1231,7 +1233,10 @@ function buildGloriaContent(telepathon) {
 	html += '</div>';
 
 	// Soil & Rain: one block per RS485 sensor, from its newest sample
-	html += '<div class="tab-pane" id="glo-soil-' + safeId + '">';
+	html += '<div class="tab-pane' + (noPump ? ' active' : '') + '" id="glo-soil-' + safeId + '">';
+	if (noPump) html += table(plainRow('RS485 Sensors', findDW(pw, 'RS485 Sensors')) + plainRow('RS485 Sensors Missing', findDW(pw, 'RS485 Sensors Missing')));
+	// the model ids of ModbusSensorDrivers.cpp, as people know them; the address tells two of a kind apart
+	var SENSOR_NAMES = { sconv: 'Sensor converter', dypa02: 'Ultrasonic', irrain: 'Rain sensor', soil7: 'Soil probe', soil2: 'Moisture probe', renkedo: 'Dissolved oxygen probe' };
 	if (!sensorDenes.length) {
 		html += '<p class="text-muted" style="padding:10px;">No sensor samples yet. Gloria sends one per identified sensor every 10 minutes.</p>';
 	}
@@ -1244,7 +1249,7 @@ function buildGloriaContent(telepathon) {
 		var role = findDW(w, "Role"), kind = findDW(w, "Sample Kind"), lt = findDW(w, "Local Time");
 		var lat = findDW(w, "Latitude"), lon = findDW(w, "longitude"), pos = findDW(w, "Position Source");
 		var valueWords = w.filter(function(x) { return META.indexOf(x["Name"]) < 0; });
-		var title = (role && role["Value"] !== "Other" ? role["Value"] + ' · ' : '') + deneName.replace(/^Sensor /, '') +
+		var title = (role && role["Value"] !== "Other" ? role["Value"] + ' · ' : '') + deneName.replace(/^Sensor (\S+)/, function(all, m) { return SENSOR_NAMES[m] || m; }) +
 			(kind && kind["Value"] === "test" ? ' · <span style="color:#e67e22;">bench test</span>' : '');
 		html += '<div style="margin:6px 0 10px 0;border:1px solid #e3e8ee;border-radius:6px;padding:6px 8px;">';
 		html += '<div style="font-weight:bold;color:#2c3e50;font-size:13px;">' + title + '</div>';

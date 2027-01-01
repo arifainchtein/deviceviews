@@ -323,6 +323,21 @@ function buildTelepathonCardView(telepathon, idSuffix) {
 				for (var gwi = 0; gwi < gsw.length; gwi++) if (gsw[gwi]["Name"] === "Moisture") moistDW = gsw[gwi];
 				if (moistDW) { addPart('Soil', moistDW); break; }
 			}
+			// a Gloria that only reads sensors (2027-01-01): rain, levels, flow and water temperature instead of the pump
+			var pumpFittedDW = findPW("Pump Fitted");
+			if (pumpFittedDW && String(pumpFittedDW["Value"]) === "false") {
+				denes.forEach(function(gd) {
+					if (String(gd["Name"]).indexOf("Sensor ") !== 0) return;
+					(gd["DeneWords"] || []).forEach(function(w) {
+						var x = parseFloat(w["Value"]), nm = String(w["Name"]);
+						if (isNaN(x)) return;
+						if (nm === "Rain Today") parts.push('Rain:' + x.toFixed(1) + 'mm');
+						else if (/^(S[1-4] )?Percent Full$/.test(nm)) parts.push((nm.charAt(0) === 'S' ? 'Tank' : 'Trough') + ':' + Math.round(x) + '%');
+						else if (/^S[1-4] Flow Rate$/.test(nm)) parts.push('Flow:' + x.toFixed(1) + 'L/m');
+						else if (/^S[1-4] Temperature$/.test(nm)) parts.push('Water:' + x.toFixed(1) + 'C');
+					});
+				});
+			}
 		} else if (deviceType === "ChinampaWaterSensor") {
 			// a Chinampa water board (2026-12-21): what the fish need, at a glance
 			addPart('pH', findPW("pH"));
