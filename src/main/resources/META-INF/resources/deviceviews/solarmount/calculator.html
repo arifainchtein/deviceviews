@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<!-- Solar panel post mount calculator (2027-01-02): the panel's measurements and the place in, the whole drawing sheet
+     out (tilts, peg holes, part drawings, cutting list, parts list), printed or saved as a PDF from the browser.
+     Shown by the Tools button of the home page pills, and works on its own at /deviceviews/solarmount/calculator.html.
+     The calculation is solar-mount-compute.js. Panels are kept as profiles, all made by the visitor (none is built in):
+     on a Teleonome in the Teleonome (SolarMountProfiles handler), elsewhere in this browser. The page around it can offer its
+     devices' places: solarMountDevices() on the parent or opener window, giving [{name, latitude, longitude}]. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar panel post mount calculator</title>
+<style>
+  :root { --ink:#1f1d1a; --muted:#6b675f; --line:#d9d4c7; --wood:#e8c48a; --wood2:#c99a52; --accent:#b23a2a; --bg:#fbf9f4; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:24px; margin:0 0 4px; font-weight:600; }
+  h2 { font-size:18px; margin:36px 0 8px; padding-top:12px; border-top:2px solid var(--ink); font-weight:600; }
+  h3 { font-size:15px; margin:22px 0 4px; font-weight:600; }
+  .sub { color:var(--muted); margin:0 0 16px; }
+  .note { background:#fff4e0; border-left:3px solid #d89a2a; padding:10px 12px; margin:12px 0; font-size:14px; }
+  .sheet { background:#fff; border:1px solid var(--line); border-radius:6px; padding:10px; overflow-x:auto; }
+  svg { display:block; max-width:100%; height:auto; margin:0 auto; }
+  table { border-collapse:collapse; width:100%; font-size:14px; background:#fff; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:#f1ede3; font-weight:600; }
+  td.n { text-align:right; white-space:nowrap; }
+  .holes { font-size:13.5px; margin:6px 2px 0; }
+  ol li, ul li { margin:3px 0; }
+  .key { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; color:var(--muted); margin-top:6px; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-2px; margin-right:5px; }
+  .pair { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+  .pair figure { margin:0; flex:1 1 300px; max-width:400px; }
+  figcaption { text-align:center; font-size:12.5px; color:var(--muted); }
+  .ts { font-size:12px; fill:#5F5E5A; font-family:-apple-system, Segoe UI, Roboto, sans-serif; }
+  .leader { stroke:#888780; stroke-width:0.6; stroke-dasharray:3 3; fill:none; }
+  .blk { break-inside:avoid; page-break-inside:avoid; }
+
+  .inputs { background:#fff; border:2px solid #2b6cb0; border-radius:8px; padding:14px; margin:10px 0 18px; }
+  .inputs h2 { border:0; margin:0 0 6px; padding:0; color:#2b6cb0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px 14px; }
+  .grid label { display:flex; flex-direction:column; font-size:13px; font-weight:600; gap:3px; }
+  .grid label span { font-weight:400; color:var(--muted); font-size:12px; }
+  .grid input, .grid select { font:inherit; width:100%; min-width:0; padding:7px 8px; border:1px solid #b9b3a4; border-radius:6px; background:#fffdf8; }
+  .btns { margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; }
+  .btns button { font:inherit; font-size:14px; padding:7px 12px; border-radius:6px; border:1px solid #2b6cb0; background:#fff; color:#2b6cb0; cursor:pointer; }
+  .btns button:disabled { opacity:.45; cursor:default; }
+  .inputs h3 { margin:16px 0 6px; }
+  .msg { font-size:13px; color:var(--muted); margin:6px 0 0; min-height:1.5em; }
+  [hidden] { display:none !important; }
+  .stale { opacity:.35; }
+  .btns button.primary { background:#2b6cb0; color:#fff; }
+  .checks { list-style:none; padding:0; margin:8px 0 0; font-size:14px; }
+  .checks li { padding:5px 8px; border-radius:5px; margin:3px 0; }
+  .ok { background:#eaf3de; color:#27500a; } .warn { background:#fcebeb; color:#791f1f; }
+  @page { size:A4; margin:12mm; }
+  @media print { main { max-width:none; padding:0 1px; } tr { break-inside:avoid; } .newpage { break-before:page; } body { background:#fff; } .noprint { display:none !important; } #side { max-height:150mm; width:auto; } h2,h3 { break-after:avoid; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Adjustable solar post mount</h1>
+  <p class="sub" id="subtitle"></p>
+
+  <section class="inputs noprint">
+    <h2>Your panel and location</h2>
+    <p class="holes" style="margin:0 0 10px">All measurements in mm. Everything below redraws as you type. The <b>bracket edge</b> is the side of the panel the Z-brackets are fixed to. That edge runs down the slope.</p>
+    <h3>Panel profile</h3>
+    <div class="grid">
+      <label>Profile<span>A panel you saved, or a new one</span><select id="profile"></select></label>
+      <label>Profile name<span>Name the panel so you can find it again</span><input id="i_name" type="text" maxlength="80" placeholder="e.g. 20 W with alligator clips"></label>
+    </div>
+    <div class="btns">
+      <button type="button" id="b_save">Save profile</button>
+      <button type="button" id="b_delete">Delete profile</button>
+    </div>
+    <p class="msg" id="profileMsg" role="status"></p>
+    <p class="msg" id="keeper" style="margin:0"></p>
+
+    <h3>Panel measurements</h3>
+    <div class="grid">
+      <label>Panel length along the bracket edge<span>Runs down the slope</span><input id="i_L" type="number"></label>
+      <label>Panel width<span>The other edge, across the slope</span><input id="i_W" type="number"></label>
+      <label>Panel thickness<input id="i_T" type="number"></label>
+      <label>Bracket screw from panel end<span>Centre of the bracket's screw to the nearest end of the panel</span><input id="i_inset" type="number"></label>
+      <label>Bracket length<span>Along the panel edge</span><input id="i_blen" type="number"></label>
+      <label>Bracket span<span>Outside edge to outside edge of the feet, across the panel</span><input id="i_span" type="number"></label>
+    </div>
+
+    <h3>Location</h3>
+    <div class="grid">
+      <label id="deviceRow" hidden>Use the location of<span>Fills in the latitude and longitude</span><select id="device"></select></label>
+      <label>Latitude<span>Negative = south, e.g. −37.133</span><input id="i_lat" type="number" step="any"></label>
+      <label>Longitude<span>Negative = west. Printed only, the design doesn't depend on it</span><input id="i_lon" type="number" step="any"></label>
+    </div>
+
+    <div class="btns" style="margin-top:16px">
+      <button type="button" class="primary" id="b_print">Print / save as PDF</button>
+      <button type="button" id="b_link">Copy link to this design</button>
+    </div>
+    <p class="msg" id="linkMsg" role="status"></p>
+    <h3 style="margin-top:14px">Design checks</h3>
+    <ul class="checks" id="checks"></ul>
+  </section>
+
+  <div id="doc"></div>
+</main>
+
+<script src="solar-mount-compute.js?v=20270102"></script>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const INK = "#1f1d1a", MUTED = "#6b675f", WOOD = "#e8c48a", WOOD2 = "#c99a52", RED = "#b23a2a";
+const { compute, buyLength } = SolarMount;
+const rad = d => d * Math.PI / 180;
+
+/* ================= helpers ================= */
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const $ = id => document.getElementById(id);
+
+/* part drawing with ordinate dimensions */
+function partDrawing(svg, o) {
+  svg.innerHTML = "";
+  const s = o.scale, fs = 12.5 / s, L = o.length, W = o.width, showL = o.showLength || L;
+  const padL = 30 / s, padR = 40 / s, levelStep = fs * 1.5;
+  const ords = [0, ...o.holes.map(h => h.x), ...(o.marks || []).map(m => m.x)];
+  if (!o.showLength) ords.push(L);
+  const uniq = [...new Set(ords)].sort((a, b) => a - b);
+  let levels = [], lastX = [];
+  uniq.forEach(x => {
+    const w = String(x).length * fs * 0.62; let lv = 0;
+    while (lastX[lv] !== undefined && x - w / 2 < lastX[lv] + fs * 0.4) lv++;
+    lastX[lv] = x + w / 2; levels.push({ x, lv });
+  });
+  const topH = fs * 2 + (Math.max(...levels.map(l => l.lv)) + 1) * levelStep;
+  const bl = o.holes.filter(h => h.label).concat((o.marks || []).filter(m => m.label)).sort((a, b) => a.x - b.x);
+  let bLast = [], bItems = [];
+  bl.forEach(it => {
+    const w = it.label.length * fs * 0.55; let lv = 0;
+    while (bLast[lv] !== undefined && it.x - w / 2 < bLast[lv] + fs * 0.5) lv++;
+    bLast[lv] = it.x + w / 2; bItems.push({ ...it, lv });
+  });
+  const bMax = bItems.length ? Math.max(...bItems.map(b => b.lv)) : -1;
+  const botH = fs * 1.6 + (bMax + 1) * fs * 1.35;
+  const vbW = padL + showL + padR + (o.breakAfter ? 20 / s : 0);
+  svg.setAttribute("viewBox", `${-padL} ${-topH} ${vbW} ${topH + W + botH}`);
+  svg.setAttribute("width", Math.round(vbW * s));
+  svg.style.fontFamily = "-apple-system, Segoe UI, Roboto, sans-serif";
+  (o.zones || []).forEach(z => el("rect", { x: z.from, y: -fs * 0.4, width: z.to - z.from, height: fs * 0.3, fill: "#9cc3ea" }, svg));
+  if (o.breakAfter) {
+    el("path", { d: `M0 0 H${showL} l${8/s} ${W*0.25} l${-8/s} ${W*0.25} l${8/s} ${W*0.25} l${-8/s} ${W*0.25} H0 Z`, fill: WOOD, stroke: WOOD2, "stroke-width": 1.2 / s }, svg);
+    el("text", { x: showL + 14 / s, y: W / 2 + fs * 0.35, "font-size": fs, fill: MUTED }, svg, "…");
+  } else el("rect", { x: 0, y: 0, width: L, height: W, fill: WOOD, stroke: WOOD2, "stroke-width": 1.2 / s }, svg);
+  el("line", { x1: -6 / s, y1: W / 2, x2: showL + 6 / s, y2: W / 2, stroke: MUTED, "stroke-width": 0.7 / s, "stroke-dasharray": `${8/s} ${3/s} ${2/s} ${3/s}` }, svg);
+  (o.marks || []).forEach(m => el("line", { x1: m.x, y1: 0, x2: m.x, y2: W, stroke: m.c || "#2b6cb0", "stroke-width": 1.2 / s, "stroke-dasharray": `${4/s} ${3/s}` }, svg));
+  o.holes.forEach(h => {
+    el("circle", { cx: h.x, cy: W / 2, r: h.d / 2, fill: "#fff", stroke: INK, "stroke-width": 1.3 / s }, svg);
+    el("line", { x1: h.x - h.d * 0.8, y1: W / 2, x2: h.x + h.d * 0.8, y2: W / 2, stroke: INK, "stroke-width": 0.6 / s }, svg);
+    el("line", { x1: h.x, y1: W / 2 - h.d * 0.8, x2: h.x, y2: W / 2 + h.d * 0.8, stroke: INK, "stroke-width": 0.6 / s }, svg);
+  });
+  levels.forEach(({ x, lv }) => {
+    const yT = -fs * 1.2 - lv * levelStep;
+    el("line", { x1: x, y1: -2 / s, x2: x, y2: yT + fs * 0.3, stroke: MUTED, "stroke-width": 0.7 / s }, svg);
+    el("text", { x, y: yT, "font-size": fs, "text-anchor": "middle", fill: INK }, svg, String(x));
+  });
+  el("text", { x: -4 / s, y: W / 2 + fs * 0.35, "font-size": fs, "text-anchor": "end", fill: INK }, svg, "▸");
+  const xr = (o.breakAfter ? showL + 18 / s : L) + 10 / s;
+  el("line", { x1: xr, y1: 0, x2: xr, y2: W, stroke: MUTED, "stroke-width": 0.7 / s }, svg);
+  el("text", { x: xr + 4 / s, y: W / 2 + fs * 0.35, "font-size": fs, fill: INK }, svg, String(W));
+  bItems.forEach(it => {
+    const y = W + fs * 1.3 + it.lv * fs * 1.35;
+    el("line", { x1: it.x, y1: W + 1 / s, x2: it.x, y2: y - fs * 0.9, stroke: MUTED, "stroke-width": 0.6 / s, "stroke-dasharray": `${2/s} ${2/s}` }, svg);
+    el("text", { x: it.x, y, "font-size": fs * 0.92, "text-anchor": "middle", fill: MUTED }, svg, it.label);
+  });
+}
+
+/* ================= static pictures ================= */
+function overviewSide(r) {
+  const s = r.seasons.slice().sort((a, b) => a.dh - b.dh);
+  const ys = [150, 180, 227, 249];
+  const holes = s.map((x, i) => `<circle cx="70" cy="${ys[i]}" r="${x.n === "Spring" ? 5 : 3.5}" fill="${x.n === "Spring" ? "#A32D2D" : "#2C2C2A"}"/><text class="ts" x="44" y="${ys[i] + 4}" text-anchor="end">${x.tilt}°</text>`).join("");
+  return `<svg viewBox="0 0 380 330" width="380" role="img"><title>Side view</title>
+<line x1="30" y1="310" x2="350" y2="310" stroke="#888780"/>
+<rect x="50" y="40" width="40" height="270" fill="#BA7517" stroke="#633806" stroke-width="0.5"/>
+<line x1="70" y1="60" x2="312" y2="200" stroke="#EF9F27" stroke-width="10" stroke-linecap="round"/>
+<line x1="70" y1="180" x2="174" y2="120" stroke="#854F0B" stroke-width="7" stroke-linecap="round"/>
+<line x1="130" y1="76" x2="303" y2="176" stroke="#185FA5" stroke-width="6"/>
+<circle cx="70" cy="60" r="5" fill="#2C2C2A"/><circle cx="174" cy="120" r="4" fill="#2C2C2A"/>${holes}
+<line x1="76" y1="56" x2="110" y2="38" class="leader"/><text class="ts" x="114" y="40">M10 hinge bolt</text>
+<line x1="250" y1="141" x2="280" y2="110" class="leader"/><text class="ts" x="284" y="108">Panel</text>
+<line x1="262" y1="174" x2="275" y2="220" class="leader"/><text class="ts" x="245" y="234">Arm ${r.arm} mm</text>
+<line x1="122" y1="152" x2="115" y2="258" class="leader"/><text class="ts" x="100" y="272">Prop 300 mm</text>
+<line x1="230" y1="292" x2="324" y2="292" stroke="#888780"/><path d="M318 288 L326 292 L318 296" fill="none" stroke="#888780" stroke-width="1.2"/>
+<text class="ts" x="250" y="284">${r.south ? "North" : "South"}</text></svg>`;
+}
+const overviewFront = () => `<svg viewBox="0 0 380 350" width="380" role="img"><title>Front view</title>
+<line x1="30" y1="330" x2="350" y2="330" stroke="#888780"/>
+<rect x="165" y="40" width="50" height="290" fill="#BA7517" stroke="#633806" stroke-width="0.5"/>
+<rect x="144" y="54" width="21" height="22" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/><rect x="215" y="54" width="21" height="22" fill="#FAC775" stroke="#854F0B" stroke-width="0.5"/>
+<rect x="123" y="56" width="21" height="184" fill="#EF9F27" stroke="#854F0B" stroke-width="0.5"/><rect x="236" y="56" width="21" height="184" fill="#EF9F27" stroke="#854F0B" stroke-width="0.5"/>
+<rect x="144" y="132" width="21" height="92" fill="#854F0B" stroke="#633806" stroke-width="0.5"/><rect x="215" y="132" width="21" height="92" fill="#854F0B" stroke="#633806" stroke-width="0.5"/>
+<line x1="116" y1="65" x2="264" y2="65" stroke="#2C2C2A" stroke-width="3"/>
+<line x1="116" y1="140" x2="170" y2="140" stroke="#2C2C2A" stroke-width="2"/><line x1="210" y1="140" x2="264" y2="140" stroke="#2C2C2A" stroke-width="2"/>
+<line x1="138" y1="215" x2="242" y2="215" stroke="#A32D2D" stroke-width="3"/>
+<rect x="100" y="98" width="180" height="16" fill="none" stroke="#5F5E5A" stroke-dasharray="4 3"/><rect x="100" y="188" width="180" height="16" fill="none" stroke="#5F5E5A" stroke-dasharray="4 3"/>
+<rect x="116" y="80" width="148" height="140" rx="2" fill="#378ADD" fill-opacity="0.25" stroke="#185FA5"/>
+<line x1="264" y1="120" x2="290" y2="110" class="leader"/><text class="ts" x="294" y="114">Panel</text>
+<line x1="264" y1="65" x2="290" y2="60" class="leader"/><text class="ts" x="294" y="64">M10 hinge</text>
+<line x1="264" y1="140" x2="290" y2="150" class="leader"/><text class="ts" x="294" y="154">M8 pivot</text>
+<line x1="242" y1="215" x2="290" y2="225" class="leader"/><text class="ts" x="294" y="229">M8 peg</text>
+<line x1="257" y1="236" x2="290" y2="255" class="leader"/><text class="ts" x="294" y="259">Arm</text>
+<line x1="144" y1="60" x2="110" y2="48" class="leader"/><text class="ts" x="106" y="52" text-anchor="end">Spacer</text>
+<line x1="100" y1="106" x2="90" y2="100" class="leader"/><text class="ts" x="86" y="104" text-anchor="end">Rail</text>
+<line x1="148" y1="180" x2="110" y2="180" class="leader"/><text class="ts" x="106" y="184" text-anchor="end">Prop</text>
+<line x1="165" y1="305" x2="110" y2="305" class="leader"/><text class="ts" x="106" y="309" text-anchor="end">Post</text></svg>`;
+
+function explodedSide(r) {
+  const p = r.p, k = 342 / r.arm, X = v => (30 + v * k).toFixed(1);
+  const A = '<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#A32D2D" stroke-width="1.5"/></marker></defs>';
+  const scr = (x, y1, y2) => `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="#A32D2D" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#ah)"/>`;
+  const lab = (x1, y1, x2, y2, t) => `<line x1="${x1}" y1="${y1}" x2="${x2 - 4}" y2="${y2 - 4}" class="leader"/><text class="ts" x="${x2}" y="${y2}">${t}</text>`;
+  const bw = p.blen * k, fo = (p.blen / 2 - 10) * k;
+  let g = "";
+  [r.r1, r.r2].forEach(rc => {
+    const x = 30 + rc * k;
+    g += `<rect x="${(x - bw / 2).toFixed(1)}" y="49" width="${bw.toFixed(1)}" height="12" fill="#D3D1C7" stroke="#5F5E5A" stroke-width="0.8"/>`;
+    g += scr((x - fo).toFixed(1), 64, 118) + scr((x + fo).toFixed(1), 64, 118);
+    g += `<rect x="${(x - 70 * k).toFixed(1)}" y="122" width="${(140 * k).toFixed(1)}" height="7" fill="#E8C48A" stroke="#C99A52" stroke-width="0.8"/>`;
+    g += scr((x - 25 * k).toFixed(1), 132, 188) + scr((x + 25 * k).toFixed(1), 132, 188);
+    g += `<line x1="${x.toFixed(1)}" y1="212" x2="${x.toFixed(1)}" y2="236" class="leader"/><text class="ts" x="${x.toFixed(1)}" y="250" text-anchor="middle">${rc}</text>`;
+  });
+  const xr2 = 30 + r.r2 * k;
+  return `<svg viewBox="0 0 600 300" width="600" role="img"><title>Exploded side view</title>${A}
+<rect x="${X(r.panelStart)}" y="40" width="${(p.L * k).toFixed(1)}" height="9" rx="1" fill="#378ADD" fill-opacity="0.35" stroke="#185FA5"/>${g}
+<rect x="30" y="192" width="342" height="16" fill="#EF9F27" stroke="#854F0B" stroke-width="0.8"/>
+<circle cx="${X(40)}" cy="200" r="3.2" fill="#fff" stroke="#2C2C2A"/><circle cx="${X(340)}" cy="200" r="2.6" fill="#fff" stroke="#2C2C2A"/>
+<line x1="30" y1="212" x2="30" y2="236" class="leader"/><line x1="372" y1="212" x2="372" y2="236" class="leader"/>
+<text class="ts" x="30" y="250" text-anchor="middle">0</text><text class="ts" x="372" y="250" text-anchor="middle">${r.arm}</text>
+<line x1="${X(40)}" y1="208" x2="${X(40)}" y2="260" class="leader"/><text class="ts" x="${X(40)}" y="272" text-anchor="middle">Hinge</text>
+<line x1="${X(340)}" y1="208" x2="${X(340) - 8}" y2="284" class="leader"/><text class="ts" x="${X(340) - 8}" y="296" text-anchor="middle">Prop pivot (340)</text>
+${lab(+X(r.panelEnd), 44, 392, 44, `Panel, ${p.L} long`)}
+${lab(xr2 + bw / 2, 58, 392, 70, `Z-brackets, ${p.blen} long`)}
+${lab(xr2 + fo, 100, 392, 100, "M6 × 40 bolt, 2 per foot")}
+${lab(xr2 + 70 * k, 126, 392, 130, "Rail 140 × 19, seen end-on")}
+${lab(xr2 + 25 * k, 165, 392, 162, "10g × 45, 2 per arm")}
+${lab(372, 200, 392, 200, "Arm 42 × 42")}</svg>`;
+}
+
+function explodedEnd(r) {
+  const p = r.p, k = Math.min(0.6, 240 / Math.max(r.railLen, p.span)), c = 230;
+  const A = '<defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#A32D2D" stroke-width="1.5"/></marker></defs>';
+  const scr = (x, y1, y2) => `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="#A32D2D" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#ah2)"/>`;
+  const lab = (x1, y1, x2, y2, t) => `<line x1="${x1}" y1="${y1}" x2="${x2 - 4}" y2="${y2 - 4}" class="leader"/><text class="ts" x="${x2}" y="${y2}">${t}</text>`;
+  const pw = p.W * k / 2, sp = p.span * k / 2, rl = r.railLen * k / 2, ac = 113 * k, aw = 42 * k;
+  const fx = sp - 16 * k;
+  const dim = (x1, x2, y, t, ty) => `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#888780" stroke-width="0.8"/><line x1="${x1}" y1="${y - 5}" x2="${x1}" y2="${y + 5}" stroke="#888780"/><line x1="${x2}" y1="${y - 5}" x2="${x2}" y2="${y + 5}" stroke="#888780"/><text class="ts" x="${c}" y="${ty}" text-anchor="middle">${t}</text>`;
+  return `<svg viewBox="0 0 600 240" width="600" role="img"><title>Exploded end view</title>${A}
+${dim(c - sp, c + sp, 24, `${p.span} outside the feet`, 18)}
+<rect x="${c - pw}" y="40" width="${2 * pw}" height="14" rx="1" fill="#378ADD" fill-opacity="0.35" stroke="#185FA5"/>
+<path d="M${c - pw} 44 H${c - pw - 5} V66 H${c - sp}" fill="none" stroke="#5F5E5A" stroke-width="3"/>
+<path d="M${c + pw} 44 H${c + pw + 5} V66 H${c + sp}" fill="none" stroke="#5F5E5A" stroke-width="3"/>
+${scr(c - fx, 70, 96)}${scr(c + fx, 70, 96)}
+<rect x="${c - rl}" y="100" width="${2 * rl}" height="11" fill="#E8C48A" stroke="#C99A52" stroke-width="0.8"/>
+${scr(c - ac, 115, 141)}${scr(c + ac, 115, 141)}
+<rect x="${c - ac - aw / 2}" y="145" width="${aw}" height="${aw}" fill="#EF9F27" stroke="#854F0B" stroke-width="0.8"/>
+<rect x="${c + ac - aw / 2}" y="145" width="${aw}" height="${aw}" fill="#EF9F27" stroke="#854F0B" stroke-width="0.8"/>
+${dim(c - ac, c + ac, 186, "226 arm centres", 182 - 0)}
+${dim(c - rl, c + rl, 212, `${r.railLen} rail`, 230)}
+${lab(c + pw, 47, 392, 48, `Panel, ${p.W} wide`)}
+${lab(c + sp, 64, 392, 68, "Z-bracket foot")}
+${lab(c + fx, 84, 392, 88, "M6 × 40 bolts")}
+${lab(c + rl, 106, 392, 108, "Rail 140 × 19")}
+${lab(c + ac, 130, 392, 130, "10g × 45")}
+${lab(c + ac + aw / 2, 158, 392, 160, "Arm (one each side)")}</svg>`;
+}
+
+const propSvg = () => `<svg viewBox="-25 -40 430 110" width="690" role="img" style="font-family:-apple-system,Segoe UI,Roboto,sans-serif"><title>Prop with rounded pivot end</title>
+<path d="M0 0 H330 V1 A20 20 0 0 1 330 41 V42 H0 Z" fill="#E8C48A" stroke="#C99A52" stroke-width="0.8"/>
+<line x1="-4" y1="21" x2="354" y2="21" stroke="#6b675f" stroke-width="0.4" stroke-dasharray="5 2 1.5 2"/>
+<circle cx="30" cy="21" r="4.5" fill="#fff" stroke="#1f1d1a" stroke-width="0.8"/><circle cx="330" cy="21" r="4.5" fill="#fff" stroke="#b23a2a" stroke-width="0.9"/>
+<circle cx="330" cy="21" r="20" fill="none" stroke="#b23a2a" stroke-width="0.6" stroke-dasharray="2 1.5"/>
+<g stroke="#6b675f" stroke-width="0.4"><line x1="0" y1="-1" x2="0" y2="-12"/><line x1="30" y1="-1" x2="30" y2="-12"/><line x1="330" y1="-1" x2="330" y2="-12"/><line x1="350" y1="-1" x2="350" y2="-24"/></g>
+<g font-size="8" text-anchor="middle" fill="#1f1d1a"><text x="0" y="-15">0</text><text x="30" y="-15">30</text><text x="330" y="-15">330</text><text x="350" y="-27">350</text></g>
+<line x1="365" y1="0" x2="365" y2="42" stroke="#6b675f" stroke-width="0.4"/><text x="369" y="24" font-size="8" fill="#1f1d1a">42</text>
+<line x1="344" y1="7" x2="375" y2="-14" stroke="#b23a2a" stroke-width="0.4" stroke-dasharray="1.5 1.5"/><text x="377" y="-15" font-size="8" fill="#b23a2a">R20</text>
+<g font-size="7.5" text-anchor="middle" fill="#6b675f"><text x="30" y="58">Peg end (square) · Ø9</text><text x="320" y="58" fill="#b23a2a">Pivot end, rounded R20 · Ø9</text></g></svg>`;
+
+const whyRounded = () => `<div class="sheet"><svg viewBox="0 0 600 250" width="600" role="img" style="font-family:-apple-system,Segoe UI,Roboto,sans-serif"><title>Square end hits rail, rounded end clears</title>
+<g><text x="150" y="22" font-size="14" font-weight="600" text-anchor="middle" fill="#b23a2a">Square end: hits the rail</text>
+<rect x="96" y="97" width="168" height="23" fill="#b5651d" fill-opacity="0.75" stroke="#7a3f12" stroke-width="0.8"/>
+<rect x="20" y="120" width="260" height="50" fill="#EF9F27" stroke="#854F0B" stroke-width="0.8"/>
+<g transform="translate(120 145) rotate(120)"><rect x="-36" y="-25" width="186" height="50" fill="#d6d3c4" fill-opacity="0.85" stroke="#5F5E5A" stroke-width="0.8"/></g>
+<circle cx="120" cy="145" r="5" fill="#fff" stroke="#1f1d1a"/><circle cx="116" cy="101" r="20" fill="none" stroke="#b23a2a" stroke-width="2"/>
+<text x="40" y="65" font-size="12" fill="#b23a2a">Corner pokes above the arm</text><line x1="80" y1="70" x2="104" y2="86" stroke="#b23a2a" stroke-width="0.8"/>
+<text x="200" y="90" font-size="11" fill="#7a3f12">Rail</text><text x="230" y="150" font-size="11" fill="#854F0B">Arm</text><text x="10" y="232" font-size="11" fill="#5F5E5A">Prop</text></g>
+<g transform="translate(300 0)"><text x="150" y="22" font-size="14" font-weight="600" text-anchor="middle" fill="#2f7a3a">Rounded end: clears</text>
+<rect x="96" y="97" width="168" height="23" fill="#b5651d" fill-opacity="0.75" stroke="#7a3f12" stroke-width="0.8"/>
+<rect x="20" y="120" width="260" height="50" fill="#EF9F27" stroke="#854F0B" stroke-width="0.8"/>
+<g transform="translate(120 145) rotate(120)"><path d="M0 -25 V-24 A24 24 0 0 0 0 24 V25 H150 V-25 Z" fill="#d6d3c4" fill-opacity="0.85" stroke="#5F5E5A" stroke-width="0.8"/></g>
+<circle cx="120" cy="145" r="5" fill="#fff" stroke="#1f1d1a"/>
+<text x="40" y="65" font-size="12" fill="#2f7a3a">Stays inside the arm's depth</text><line x1="90" y1="70" x2="116" y2="124" stroke="#2f7a3a" stroke-width="0.8"/>
+<text x="200" y="90" font-size="11" fill="#7a3f12">Rail</text><text x="230" y="150" font-size="11" fill="#854F0B">Arm</text></g></svg></div>
+<div class="sheet" style="margin-top:8px"><svg viewBox="0 0 600 215" width="600" role="img" style="font-family:-apple-system,Segoe UI,Roboto,sans-serif"><title>How to round the prop end</title>
+<g><path d="M20 58 H180 V142 H20" fill="#E8C48A" stroke="#C99A52"/><circle cx="120" cy="100" r="9" fill="#fff" stroke="#1f1d1a"/><circle cx="120" cy="100" r="40" fill="none" stroke="#1f1d1a" stroke-dasharray="4 3"/>
+<line x1="160" y1="45" x2="160" y2="155" stroke="#b23a2a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="100" y="178" font-size="12" text-anchor="middle" fill="#1f1d1a">1. Draw a 40 mm circle round the</text><text x="100" y="194" font-size="12" text-anchor="middle" fill="#1f1d1a">hole; cut square at its edge</text></g>
+<g transform="translate(200 0)"><path d="M20 58 H160 V142 H20" fill="#E8C48A" stroke="#C99A52"/><circle cx="120" cy="100" r="9" fill="#fff" stroke="#1f1d1a"/><circle cx="120" cy="100" r="40" fill="none" stroke="#1f1d1a" stroke-dasharray="4 3"/>
+<line x1="128" y1="50" x2="168" y2="90" stroke="#b23a2a" stroke-width="2" stroke-dasharray="6 4"/><line x1="128" y1="150" x2="168" y2="110" stroke="#b23a2a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="100" y="178" font-size="12" text-anchor="middle" fill="#1f1d1a">2. Saw both corners off</text><text x="100" y="194" font-size="12" text-anchor="middle" fill="#1f1d1a">at 45°, just touching the circle</text></g>
+<g transform="translate(400 0)"><path d="M20 58 H120 V60 A40 40 0 0 1 120 140 V142 H20" fill="#E8C48A" stroke="#C99A52"/><circle cx="120" cy="100" r="9" fill="#fff" stroke="#1f1d1a"/>
+<text x="100" y="178" font-size="12" text-anchor="middle" fill="#1f1d1a">3. Rasp or sand down</text><text x="100" y="194" font-size="12" text-anchor="middle" fill="#1f1d1a">to the circle line</text></g></svg></div>`;
+
+/* assembly side view */
+function drawSide(svg, r) {
+  svg.innerHTML = "";
+  const order = ["Summer", "Spring", "Autumn", "Winter"];
+  const seasons = order.map(n => r.seasons.find(s => s.n === n));
+  const G = r.hingeToGround, armR = r.arm - 40;
+  const maxX = Math.max(...seasons.map(s => armR * Math.cos(rad(s.tilt)))) + 300;
+  svg.setAttribute("viewBox", `-260 -150 ${maxX + 260} ${G + 250}`);
+  svg.setAttribute("width", 620);
+  svg.style.fontFamily = "-apple-system, Segoe UI, Roboto, sans-serif";
+  const fs = 30;
+  el("line", { x1: -240, y1: G, x2: maxX - 20, y2: G, stroke: MUTED, "stroke-width": 3 }, svg);
+  for (let x = -230; x < maxX - 20; x += 40) el("line", { x1: x, y1: G, x2: x - 20, y2: G + 20, stroke: MUTED, "stroke-width": 1.5 }, svg);
+  el("rect", { x: -50, y: -50, width: 100, height: G + 50, fill: WOOD, stroke: WOOD2, "stroke-width": 2 }, svg);
+  seasons.forEach(s => {
+    const t = rad(s.tilt), c = Math.cos(t), sn = Math.sin(t);
+    const end = [armR * c, armR * sn], piv = [300 * c, 300 * sn], hole = [0, 600 * sn];
+    el("line", { x1: -40 * c, y1: -40 * sn, x2: end[0], y2: end[1], stroke: s.c, "stroke-width": 14, "stroke-linecap": "round", opacity: 0.85 }, svg);
+    const nx = sn, ny = -c, off = 75, a0 = r.panelStart - 40, a1 = r.panelEnd - 40;
+    el("line", { x1: a0 * c + nx * off, y1: a0 * sn + ny * off, x2: a1 * c + nx * off, y2: a1 * sn + ny * off, stroke: s.c, "stroke-width": 10, opacity: 0.35 }, svg);
+    el("line", { x1: piv[0], y1: piv[1], x2: hole[0], y2: hole[1], stroke: s.c, "stroke-width": 9, "stroke-dasharray": "18 8" }, svg);
+    el("circle", { cx: hole[0], cy: hole[1], r: 9, fill: "#fff", stroke: s.c, "stroke-width": 4 }, svg);
+    el("circle", { cx: piv[0], cy: piv[1], r: 8, fill: s.c }, svg);
+    el("text", { x: end[0] + 18, y: end[1] + 10, "font-size": fs, fill: s.c, "font-weight": 600 }, svg, `${s.n} ${s.tilt}°`);
+    el("text", { x: -70, y: hole[1] + 10, "font-size": fs * 0.85, "text-anchor": "end", fill: s.c }, svg, String(s.dh));
+  });
+  el("circle", { cx: 0, cy: 0, r: 11, fill: INK }, svg);
+  el("text", { x: -70, y: 10, "font-size": fs * 0.85, "text-anchor": "end", fill: INK }, svg, "Hinge 0");
+  el("text", { x: -70, y: -40, "font-size": fs * 0.85, "text-anchor": "end", fill: MUTED }, svg, "Top −50");
+  el("text", { x: -240, y: -110, "font-size": fs * 0.8, fill: MUTED }, svg, "Peg hole depths below hinge (mm)");
+  el("text", { x: 70, y: G - 20, "font-size": fs * 0.85, fill: MUTED }, svg, `Ground: ${G} below hinge (${r.postAbove} below post top)`);
+  el("text", { x: 70, y: G + 60, "font-size": fs, fill: INK }, svg, `${r.south ? "North" : "South"} →`);
+  el("text", { x: 200, y: -110, "font-size": fs * 0.8, fill: MUTED }, svg, "Solid = arm · dashed = prop · faint = panel");
+  $("sidekey").innerHTML = seasons.map(s => `<span><span class="sw" style="background:${s.c}"></span>${s.n} ${s.tilt}°</span>`).join("");
+}
+
+/* sections through the post */
+function drawFront(svg) {
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", "-230 -40 460 330"); svg.setAttribute("width", 620);
+  svg.style.fontFamily = "-apple-system, Segoe UI, Roboto, sans-serif";
+  const fs = 12;
+  function stack(y, parts, rod, title) {
+    el("text", { x: -220, y: y - 22, "font-size": fs, fill: INK, "font-weight": 600 }, svg, title);
+    let x = -parts.reduce((a, p) => a + p.w, 0) / 2; const h = 60;
+    parts.forEach(p => {
+      el("rect", { x, y, width: p.w, height: h, fill: p.f, stroke: WOOD2 }, svg);
+      el("text", { x: x + p.w / 2, y: y + h / 2 + 4, "font-size": p.w < 50 ? fs * 0.85 : fs, "text-anchor": "middle", fill: INK }, svg, p.n);
+      el("text", { x: x + p.w / 2, y: y + h + 16, "font-size": fs * 0.9, "text-anchor": "middle", fill: MUTED }, svg, String(p.w));
+      x += p.w;
+    });
+    el("line", { x1: -rod.len / 2, y1: y + 10, x2: rod.len / 2, y2: y + 10, stroke: rod.c, "stroke-width": 3 }, svg);
+    el("text", { x: rod.len / 2 + 6, y: y + 14, "font-size": fs * 0.9, fill: rod.c }, svg, rod.label);
+    const tot = parts.reduce((a, p) => a + p.w, 0);
+    el("line", { x1: -tot / 2, y1: y + h + 26, x2: tot / 2, y2: y + h + 26, stroke: MUTED, "stroke-width": 0.8 }, svg);
+    el("text", { x: 0, y: y + h + 40, "font-size": fs * 0.9, "text-anchor": "middle", fill: INK }, svg, `${tot} overall`);
+  }
+  const arm = { w: 42, n: "Arm", f: "#f0b55a" }, sp = { w: 42, n: "Spcr", f: "#f6dca8" }, post = { w: 100, n: "Post", f: WOOD }, prop = { w: 42, n: "Prop", f: "#c9873a" };
+  stack(10, [arm, sp, post, sp, arm], { len: 300, c: INK, label: "M10" }, "At the hinge");
+  stack(170, [prop, post, prop], { len: 220, c: RED, label: "M8 peg" }, "At the peg hole");
+}
+
+/* ================= document ================= */
+function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+function place(p) {
+  return `latitude ${Math.abs(p.lat).toFixed(2)}° ${p.lat < 0 ? "S" : "N"}` +
+    (p.lon === null ? "" : `, longitude ${Math.abs(p.lon).toFixed(2)}° ${p.lon < 0 ? "W" : "E"}`);
+}
+
+function render(r) {
+  const p = r.p;
+  $("subtitle").textContent = `Solar panel on a 100 × 100 hardwood post · 4 seasonal tilt positions · ${place(p)} · panel faces true ${r.south ? "north" : "south"} · all dimensions in mm`;
+  $("checks").innerHTML = r.checks.map(c => `<li class="${c.ok ? "ok" : "warn"}">${c.ok ? "✓" : "⚠"} ${c.t}</li>`).join("");
+  const pegTop = r.seasons.map(s => s.dt).sort((a, b) => a - b);
+  const seasonRows = r.seasons.map(s => `<tr><td>${s.n}</td><td>${s.change}</td><td class="n">${s.tilt}°</td><td class="n">${s.dh}</td><td class="n">${s.dt}</td></tr>`).join("");
+  const warnList = r.checks.filter(c => !c.ok);
+  // the shortest length the parts can be cut from, and the one to buy (2.7 m is seldom sold: buy 3.0 m)
+  const m = mm => (mm / 1000).toFixed(1) + " m", buy = buyLength(r), need = r.t42 + 24;
+  const half = Math.ceil((need / 2) / 100) * 100;   // too long for one length: an arm, a prop and a spacer from each of two
+  const stockTxt = buy ? `42 × 42 H3 treated pine or hardwood, at least ${m(r.stock)} in one length. Total ${r.t42} plus saw kerfs.` : `42 × 42 H3 treated pine or hardwood. Total ${r.t42}: cut one arm, prop and spacer from each of two lengths.`;
+
+  $("doc").innerHTML = `
+  <div class="note"><b>Panel: ${esc(p.name)}, ${p.L} × ${p.W} × ${p.T} mm, brackets on the ${p.L} mm edges</b> (that edge runs down the slope). The Z-brackets are ${p.blen} mm long, fixed by one screw each at ${p.inset} mm from the panel ends (${p.L - 2 * p.inset} between centres), and measure ${p.span} across the outside edges. Each pair of bracket feet bolts through a 140 × 19 cross rail.</div>
+  ${warnList.length ? `<div class="note" style="background:#fcebeb;border-color:#a32d2d"><b>Check before building:</b><ul style="margin:4px 0 0">${warnList.map(c => `<li>${c.t}</li>`).join("")}</ul></div>` : ""}
+
+  <section class="blk"><h2>1. Seasonal positions</h2>
+  <table><tr><th>Season</th><th>Change on</th><th>Tilt</th><th>Peg hole below hinge</th><th>Peg hole below post top</th></tr>${seasonRows}</table>
+  <p class="holes">Geometry: the prop pivots 300 mm along the arm and is 300 mm between hole centres, so each peg hole is <b>600 × sin(tilt)</b> below the hinge.</p></section>
+
+  <section class="blk"><h2>2. Overview</h2>
+  <div class="sheet"><div class="pair"><figure>${overviewSide(r)}<figcaption>Side view, set for spring (red peg)</figcaption></figure><figure>${overviewFront()}<figcaption>Front view, panel shown see-through</figcaption></figure></div></div>
+  <p class="holes">Schematic only, not to scale. Dimensions are on the part drawings.</p></section>
+
+  <section class="blk"><h2>3. Exploded view: panel, rails and arms</h2>
+  <div class="sheet"><figure style="margin:0">${explodedSide(r)}<figcaption>Side view with the arm drawn level. Red arrows show where each fixing goes. Positions are measured from the arm's hinge end.</figcaption></figure></div>
+  <div class="sheet" style="margin-top:8px"><figure style="margin:0">${explodedEnd(r)}<figcaption>End view, looking up the arm from its low end. One rail shown; the second is the same.</figcaption></figure></div>
+  <p class="holes">Each rail lies flat across the tops of both arms and is screwed down into each arm. The panel's Z-bracket feet bolt right through the rail with M6 bolts and nyloc nuts underneath. Fit the rails to the arms first, then lift the panel on.</p></section>
+
+  <section class="blk"><h2>4. Assembly: side view (all four seasons)</h2>
+  <div class="sheet"><svg id="side"></svg></div><div class="key" id="sidekey"></div></section>
+
+  <section class="blk"><h2>5. Assembly: sections through the post</h2>
+  <div class="sheet"><svg id="front"></svg></div>
+  <p class="holes">The props sit flat against the post. The 42 mm spacers at the hinge hold the arms out so they line up over the props. If a prop still doesn't meet its arm, pack the gap with washers or an offcut on the pivot rod.</p></section>
+
+  <h2>6. Part drawings</h2>
+  <p class="holes">All holes go straight through the side face, square to the timber and centred on its width. Ordinate dimensions are measured from the left-hand end (datum ▸).</p>
+
+  <section class="blk"><h3>A. Post: 100 × 100 hardwood, ${r.postLen} long (top shown)</h3>
+  <div class="sheet"><svg id="pPost"></svg></div>
+  <p class="holes"><b>Ø11</b> at 50 (hinge). <b>Ø9</b> at ${pegTop.join(", ")} (peg holes). All holes run ${r.south ? "east–west" : "east–west"}. Ground line is ${r.postAbove} below the top, with 600 in the ground. Mark each hole's season on the post.</p></section>
+
+  <section class="blk"><h3>B. Arm: 42 × 42, ${r.arm} long, make 2</h3>
+  <div class="sheet"><svg id="pArm"></svg></div>
+  <p class="holes"><b>Ø11</b> at 40 (hinge). <b>Ø9</b> at 340 (prop pivot). Rail centrelines at ${r.r1} and ${r.r2} (${r.r2 - r.r1} apart, matching the panel brackets), on the top face. The panel spans ${r.panelStart}–${r.panelEnd}. Rail screws go 25 either side of each rail centreline.</p></section>
+
+  <section class="blk"><h3>C. Prop: 42 × 42, 350 long, pivot end rounded, make 2</h3>
+  <div class="sheet">${propSvg()}</div>
+  <p class="holes"><b>Ø9</b> at 30 (peg) and 330 (pivot), 300 between centres. Drill both props clamped together so the holes match. Round the pivot end to a <b>20 mm radius around the pivot hole</b> (see C1).</p></section>
+
+  <section class="blk"><h3>C1. Why the pivot end is rounded</h3>${whyRounded()}
+  <p class="holes">The first rail sits on top of the arm close to the pivot. A square prop end swings a corner above the arm and jams against the rail. Rounded to 20 mm around the pivot hole, it never rises above the arm's top edge. A 40 mm coin or cap centred on the hole makes an easy template.</p></section>
+
+  <section class="blk"><h3>D. Spacer: 42 × 42, 60 long, make 2</h3>
+  <div class="sheet"><svg id="pSpacer"></svg></div><p class="holes"><b>Ø11</b> at 30, centred.</p></section>
+
+  <section class="blk"><h3>E. Rail: 140 × 19 board, ${r.railLen} long, make 2</h3>
+  <div class="sheet"><svg id="pRail"></svg></div>
+  <p class="holes">Drawn on its face. Two screws into each arm at ${r.rs1} and ${r.rs2} (226 between arm centres), 25 either side of the board's centreline. The panel bracket feet sit ${r.footIn} in from each end (${p.span} across the outside edges). Drill Ø7 for the M6 bolts, using the bracket feet as a template.</p></section>
+
+  <section class="blk"><h2>7. Cutting list</h2>
+  <table><tr><th>Part</th><th>Qty</th><th>Section</th><th>Length</th><th>Material</th></tr>
+  <tr><td>A. Post</td><td class="n">1</td><td>100 × 100</td><td class="n">${r.postLen}</td><td>Hardwood (in-ground rated)</td></tr>
+  <tr><td>B. Arm</td><td class="n">2</td><td>42 × 42</td><td class="n">${r.arm}</td><td rowspan="3">${stockTxt}</td></tr>
+  <tr><td>C. Prop</td><td class="n">2</td><td>42 × 42</td><td class="n">350</td></tr>
+  <tr><td>D. Spacer</td><td class="n">2</td><td>42 × 42</td><td class="n">60</td></tr>
+  <tr><td>E. Rail</td><td class="n">2</td><td>140 × 19</td><td class="n">${r.railLen}</td><td>One ${r.railStock.toFixed(1)} m length of 140 × 19 (decking or fence board)</td></tr></table>
+  <p class="holes">From the 42 × 42, cut the long parts first: arm, arm, prop, prop, spacer, spacer.${buy ? ` A ${m(buy)} length leaves about ${buy - need} spare.` : ""} Round the pivot end of each prop after drilling (C1).</p></section>
+
+  <h2 class="newpage">8. Shopping list: timber, hardware and consumables</h2>
+  <p class="holes">Use stainless or hot-dip galvanised throughout. Use stainless anywhere a fastener touches the aluminium panel brackets.</p>
+  <table><tr><th>Item</th><th>Qty</th><th>Use</th></tr>
+  <tr><th colspan="3">Timber</th></tr>
+  <tr><td>100 × 100 hardwood post, in-ground rated, at least ${m(Math.ceil(r.postLen / 100) * 100)}</td><td class="n">1</td><td>Post</td></tr>
+  <tr><td>42 × 42 H3 treated pine or hardwood, ${buy ? m(buy) + " length" : "at least " + m(half)}</td><td class="n">${buy ? 1 : 2}</td><td>Arms, props and spacers</td></tr>
+  <tr><td>140 × 19 decking or fence board, at least ${r.railStock.toFixed(1)} m</td><td class="n">1</td><td>Rails</td></tr>
+  <tr><th colspan="3">Hinge (through arm, spacer, post, spacer and arm: 268 of timber)</th></tr>
+  <tr><td>M10 threaded rod, 1 m length (cut to 300)</td><td class="n">1</td><td>Hinge pin</td></tr>
+  <tr><td>M10 nyloc nut</td><td class="n">2</td><td>One each end</td></tr>
+  <tr><td>M10 flat washer</td><td class="n">4</td><td>Two each end</td></tr>
+  <tr><th colspan="3">Prop pivots (arm + prop: 84)</th></tr>
+  <tr><td>M8 × 110 bolt, or M8 rod cut to 110</td><td class="n">2</td><td>One per side. With rod, use a nyloc at each end.</td></tr>
+  <tr><td>M8 nyloc nut</td><td class="n">2–4</td><td>2 with bolts, 4 with rod</td></tr>
+  <tr><td>M8 flat washer</td><td class="n">6</td><td>Under the head and nut, plus one between arm and prop so they swing freely</td></tr>
+  <tr><th colspan="3">Season peg (through prop, post and prop: 184)</th></tr>
+  <tr><td>M8 threaded rod, 1 m length (cut to 220)</td><td class="n">1</td><td>Peg. The offcut makes the pivot rods.</td></tr>
+  <tr><td>M8 dome nut + thread locker</td><td class="n">1</td><td>Fixed head on one end</td></tr>
+  <tr><td>M8 wing nut</td><td class="n">1</td><td>Other end, hand-tight, for changing season without tools</td></tr>
+  <tr><td>M8 penny (large) washer</td><td class="n">2</td><td>One under the dome nut, one under the wing nut</td></tr>
+  <tr><th colspan="3">Rails to arms</th></tr>
+  <tr><td>10g × 45 batten screws, galvanised</td><td class="n">8</td><td>2 per joint</td></tr>
+  <tr><th colspan="3">Panel to rails (Z-bracket feet)</th></tr>
+  <tr><td>M6 × 40 bolt, stainless, button or hex head</td><td class="n">8</td><td>2 per foot, through the foot and rail</td></tr>
+  <tr><td>M6 flat washer, stainless</td><td class="n">16</td><td>One on top of each foot, one under the rail</td></tr>
+  <tr><td>M6 nyloc nut, stainless</td><td class="n">8</td><td>Under the rail</td></tr>
+  <tr><th colspan="3">Post installation and finishing</th></tr>
+  <tr><td>Rapid-set concrete, 20 kg bag</td><td class="n">3</td><td>Post hole about 250 wide × 600 deep</td></tr>
+  <tr><td>Gravel or crushed rock</td><td class="n">½ bucket</td><td>100 layer under the post for drainage</td></tr>
+  <tr><td>Post cap (100 × 100), or cut the top on a slope</td><td class="n">1</td><td>Keeps water out of the end grain</td></tr>
+  <tr><td>Exterior end-grain sealer or oil</td><td class="n">small tin</td><td>All cut ends and drilled holes</td></tr>
+  <tr><td>UV-stable cable ties or saddle clips</td><td class="n">1 pack</td><td>Panel lead down the post. Leave a slack loop at the hinge so the panel can swing.</td></tr></table>
+
+  <h2>9. Tools</h2>
+  <table><tr><th>Job</th><th>Tools</th></tr>
+  <tr><td>Marking out</td><td>Tape measure, pencil, combination or speed square, spirit level, 40 mm coin or cap (prop ends)</td></tr>
+  <tr><td>Cutting timber</td><td>Drop saw, circular saw or handsaw; clamps; rasp or sander</td></tr>
+  <tr><td>Drilling</td><td>Drill with bits: 11 (hinge), 9 (pivots and pegs), 7 (M6 panel bolts), 3.5 (pilots for 10g screws). Bits at least 100 long for drilling halfway through the post from each side.</td></tr>
+  <tr><td>Driving screws</td><td>Impact driver or drill with a driver bit to suit the screws</td></tr>
+  <tr><td>Tightening</td><td>Spanners or sockets: 10 mm (M6), 13 mm (M8), 17 mm (M10). Two of each size.</td></tr>
+  <tr><td>Cutting threaded rod</td><td>Hacksaw or angle grinder, metal file. An M8 × 1.25 die helps if a thread gets damaged.</td></tr>
+  <tr><td>Setting angles</td><td>Phone inclinometer app or angle finder</td></tr>
+  <tr><td>Pointing ${r.south ? "north" : "south"}</td><td>Compass or phone compass, corrected for the magnetic declination at ${place(p)} (look it up for your location).</td></tr>
+  <tr><td>Installing the post</td><td>Post-hole shovel or auger, crowbar, bucket, spirit level, temporary braces</td></tr>
+  <tr><td>Safety</td><td>Safety glasses, hearing protection, gloves, dust mask</td></tr></table>
+
+  <section class="blk"><h2>10. Build tips</h2>
+  <ol>
+    <li>Round the pivot end of both props to R20 before assembly, or they will jam against the first rail (C1).</li>
+    <li>Drill the hinge hole in the post first, then the arms, spacers and props.</li>
+    <li>Assemble with the hinge and pivots only. Swing the panel to the spring angle using a phone inclinometer on the arm, then drill that peg hole through the props into the post. Repeat for the other angles. This absorbs small drilling errors.</li>
+    <li>Through 100 mm of hardwood, drill halfway from each side so the holes meet in the middle and stay square.</li>
+    <li>If one prop doesn't sit flush against its arm, pack the gap on the pivot rod with washers or an offcut. Check that the arm-and-rail frame is square by measuring the diagonals.</li>
+    <li>Cutting threaded rod: wind a nut on first, cut beside it, file a small bevel on the end, then unscrew the nut off over the cut to clean the thread.</li>
+    <li>Drill the panel bolt holes in the rails with the Z-brackets clamped in place as a template, after the rails are screwed to the arms.</li>
+    <li>Leave the hinge and pivot nuts just snug, so the arms and props swing with a firm push. Only the peg's wing nut needs undoing to change season.</li>
+  </ol></section>`;
+
+  drawSide($("side"), r);
+  drawFront($("front"));
+  const showPost = Math.max(...pegTop) + 120;
+  partDrawing($("pPost"), { length: r.postLen, showLength: showPost, breakAfter: true, width: 100, scale: Math.min(0.95, 620 / showPost),
+    holes: [{ x: 50, d: 11, label: "Hinge Ø11" }, ...r.seasons.slice().sort((a, b) => a.dt - b.dt).map(s => ({ x: s.dt, d: 9, label: `${s.n} ${s.tilt}°` }))] });
+  partDrawing($("pArm"), { length: r.arm, width: 42, scale: Math.min(0.92, 780 / r.arm),
+    holes: [{ x: 40, d: 11, label: "Hinge Ø11" }, { x: 340, d: 9, label: "Pivot Ø9" }],
+    marks: [{ x: r.r1, label: "Rail ℄" }, { x: r.r2, label: "Rail ℄" }], zones: [{ from: r.panelStart, to: r.panelEnd }] });
+  partDrawing($("pSpacer"), { length: 60, width: 42, scale: 3, holes: [{ x: 30, d: 11, label: "Ø11" }] });
+  partDrawing($("pRail"), { length: r.railLen, width: 140, scale: Math.min(1.5, 600 / r.railLen), holes: [],
+    marks: [{ x: r.footIn, label: "" }, { x: r.rs1, label: "Arm ℄" }, { x: r.rs2, label: "Arm ℄" }, { x: r.railLen - r.footIn, label: "" }] });
+}
+
+/* ================= profiles ================= */
+// A profile is a panel: its name and measurements, not the place. All of them are made by the visitor. A Teleonome
+// keeps them for every phone and computer (SolarMountProfilesProcessingHandler); anywhere else this browser does.
+const PANEL = ["L", "W", "T", "inset", "blen", "span"];
+const STORE = "solarMountInputs.v1", PROFILE_STORE = "solarMountProfiles.v1";
+
+function readStore(key) { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; } }
+function writeStore(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } }
+
+const SERVER = "/TeleonomeServlet";
+let profiles = [], keeper = "";   // keeper: "server", "browser", or "" when the Teleonome did not answer
+let keeperName = "";
+
+const good = list => Array.isArray(list) ? list.filter(p => p && typeof p.name === "string" && PANEL.every(f => p[f] > 0))
+  .sort((a, b) => a.name.localeCompare(b.name)) : [];
+const ownProfiles = () => profiles;
+
+// Asks the Teleonome; its answer is the whole list. Throws when it refuses or does not answer.
+async function ask(action, values) {
+  const body = new URLSearchParams({ formName: "SolarMountProfiles", action, ...values });
+  const r = await fetch(SERVER, { method: "POST", body, cache: "no-store" });
+  let j = null; try { j = JSON.parse(await r.text()); } catch (e) {}
+  if (j && j.error) throw new Error(j.error);
+  if (j && Array.isArray(j.Profiles)) { profiles = good(j.Profiles); keeperName = j.Teleonome || "the Teleonome"; return true; }
+  if (r.status >= 500) throw new Error("no answer (" + r.status + ")");
+  return false;   // not a Teleonome
+}
+async function loadProfiles() {
+  try { keeper = location.protocol !== "file:" && await ask("list") ? "server" : "browser"; }
+  catch (e) { keeper = ""; }
+  if (keeper === "browser") profiles = good(readStore(PROFILE_STORE));
+  say("keeper", keeper === "server" ? `Profiles are kept on ${keeperName}, for every phone and computer.`
+    : keeper === "browser" ? "Profiles are kept in this browser." : "The saved profiles could not be read. Reload the page to try again.");
+}
+// Keeps or removes one profile; only that one is sent, so two phones do not overwrite each other's.
+async function keep(action, profile) {
+  if (keeper === "server") {
+    if (!await ask(action, action === "save" ? { profile: JSON.stringify(profile) } : { name: profile.name })) throw new Error("no answer");
+    return;
+  }
+  const list = good(readStore(PROFILE_STORE)).filter(p => !same(p.name, profile.name)).concat(action === "save" ? profile : []);
+  if (!writeStore(PROFILE_STORE, list)) throw new Error("this browser does not allow saving");
+  profiles = good(list);
+}
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const ownNamed = name => ownProfiles().find(p => same(p.name, name));
+let loaded = "";   // the name of the profile last loaded or saved; "" for a new one
+
+function showProfiles() {
+  const now = readInputs(), typed = $("i_name").value.trim(), current = ownNamed(loaded);
+  $("profile").innerHTML = `<option value="">New profile</option>` +
+    ownProfiles().map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("");
+  $("profile").value = current ? current.name : "";
+  $("b_delete").disabled = !current;
+  const renamed = !!current && !same(current.name, typed), edited = !!current && PANEL.some(f => current[f] !== now[f]);
+  $("b_save").textContent = renamed ? "Save as new profile" : "Save profile";
+  $("b_save").disabled = !keeper || !PANEL.every(f => now[f] > 0) || !!current && !renamed && !edited;
+  return renamed ? `Saving keeps "${current.name}" and adds this one.` : edited ? `"${current.name}" has changes that are not saved.` : "";
+}
+
+function loadProfile(p) {
+  loaded = p.name;
+  $("i_name").value = p.name;
+  PANEL.forEach(f => $("i_" + f).value = p[f]);
+}
+
+// An empty form for another panel; the place stays as it is
+function newProfile() {
+  loaded = "";
+  ["name"].concat(PANEL).forEach(f => $("i_" + f).value = "");
+  $("doc").innerHTML = ""; $("subtitle").textContent = "";
+  document.title = "Solar panel post mount calculator";
+  update();
+  $("i_name").focus();
+}
+
+async function saveProfile() {
+  const now = readInputs(), name = $("i_name").value.trim();
+  if (!name) { say("profileMsg", "Give the profile a name first."); $("i_name").focus(); return; }
+  const profile = { name };
+  PANEL.forEach(f => profile[f] = now[f]);
+  $("b_save").disabled = true;
+  try {
+    if (keeper === "server") await ask("list");   // someone else may have added one with this name
+    if (ownNamed(name) && !same(loaded, name) && !confirm(`Replace the profile "${name}"?`)) { update(); return; }
+    await keep("save", profile);
+    loaded = name;
+    changed();
+    say("profileMsg", `Saved "${name}".`);
+  } catch (e) { update(); say("profileMsg", `Not saved: ${e.message}.`); }
+}
+
+async function deleteProfile() {
+  const p = ownNamed(loaded);
+  if (!p || !confirm(`Delete the profile "${p.name}"?`)) return;
+  try {
+    await keep("delete", p);
+    loaded = "";
+    changed();
+    say("profileMsg", `Deleted "${p.name}". Its measurements are still filled in.`);
+  } catch (e) { update(); say("profileMsg", `Not deleted: ${e.message}.`); }
+}
+
+/* ================= inputs ================= */
+const FIELDS = ["name", "lat", "lon"].concat(PANEL);
+function say(id, text) { $(id).textContent = text; }
+function readInputs() {
+  const p = {};
+  FIELDS.forEach(f => { const v = $("i_" + f).value; p[f] = f === "name" ? (v.trim() || "Solar panel") : parseFloat(v); });
+  if ($("i_lon").value === "" && !$("i_lon").validity.badInput) p.lon = null;   // the longitude may be left out
+  return p;
+}
+function writeInputs(p) { FIELDS.forEach(f => $("i_" + f).value = p[f] === null || p[f] === undefined ? "" : p[f]); }
+function valid(p) {
+  return PANEL.every(f => isFinite(p[f]) && p[f] > 0) && isFinite(p.lat) && Math.abs(p.lat) < 70 &&
+    (p.lon === null || (isFinite(p.lon) && Math.abs(p.lon) <= 180));
+}
+
+function update() {
+  const p = readInputs(), ok = valid(p);
+  say("linkMsg", "");
+  say("profileMsg", showProfiles());
+  $("b_print").disabled = $("b_link").disabled = !ok;
+  $("doc").classList.toggle("stale", !ok);   // what is below is still the last complete design
+  if (!ok) { $("checks").innerHTML = $("doc").innerHTML === "" ? `<li>Fill in the panel's measurements and the latitude, and the drawings appear below.</li>` : `<li class="warn">⚠ Fill in every measurement with a number above zero, a latitude between −70 and 70, and a longitude between −180 and 180 (or none).</li>`; return; }
+  render(compute(p));
+  document.title = `${p.name} solar mount ${Math.abs(p.lat).toFixed(2)}${p.lat < 0 ? "S" : "N"}`;   // the PDF's file name
+}
+// by the visitor, not on opening: a shared link does not replace what they had until they change something
+function changed() {
+  update();
+  const p = readInputs();
+  if (!valid(p)) return;
+  writeStore(STORE, { ...p, profile: loaded });
+  try { history.replaceState(null, "", "?" + query(p)); } catch (e) {}
+}
+
+function query(p) {
+  const q = new URLSearchParams();
+  FIELDS.forEach(f => { if (p[f] !== null) q.set(f, p[f]); });
+  return q.toString();
+}
+function fromQuery() {
+  const q = new URLSearchParams(location.search), p = { name: (q.get("name") || "Solar panel").slice(0, 80) };
+  FIELDS.slice(1).forEach(f => p[f] = q.get(f) === null ? (f === "lon" ? null : NaN) : Number(q.get(f) || NaN));
+  return valid(p) ? p : null;
+}
+
+function copyLink() {
+  const link = location.origin + location.pathname + "?" + query(readInputs());
+  const done = () => say("linkMsg", "Link copied.");
+  const byHand = () => {   // the clipboard needs https, and a Teleonome is plain http
+    const t = document.createElement("textarea");
+    t.value = link; t.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+    t.remove();
+    ok ? done() : say("linkMsg", link);
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(link).then(done, byHand); else byHand();
+}
+
+/* ================= the devices of the page around this one ================= */
+let devices = [];
+function showDevices() {
+  devices = [];
+  [window.parent !== window ? window.parent : null, window.opener].forEach(w => {
+    try { if (w && !devices.length && w.solarMountDevices) devices = w.solarMountDevices() || []; } catch (e) {}
+  });
+  devices = devices.filter(d => isFinite(parseFloat(d.latitude)) && isFinite(parseFloat(d.longitude)));
+  $("deviceRow").hidden = !devices.length;
+  $("device").innerHTML = `<option value="">Choose a device</option>` + devices.map((d, i) => `<option value="${i}">${esc(d.name)}</option>`).join("");
+}
+
+/* ================= start: the link, then what was filled in last, else an empty form ================= */
+const last = readStore(STORE), start = fromQuery() || (last && valid({ lon: null, ...last }) ? { lon: null, ...last } : null);
+writeInputs(start || {});
+const startName = start ? start.profile || start.name : "";
+showDevices();
+
+FIELDS.forEach(f => $("i_" + f).addEventListener("input", () => { if (f === "lat" || f === "lon") $("device").value = ""; changed(); }));
+$("profile").addEventListener("change", e => { const p = ownNamed(e.target.value); if (p) { loadProfile(p); changed(); } else newProfile(); });
+$("device").addEventListener("change", e => {
+  const d = devices[e.target.value];
+  if (!d) return;
+  $("i_lat").value = parseFloat(d.latitude); $("i_lon").value = parseFloat(d.longitude);
+  changed();
+});
+$("b_save").addEventListener("click", saveProfile);
+$("b_delete").addEventListener("click", deleteProfile);
+$("b_link").addEventListener("click", copyLink);
+$("b_print").addEventListener("click", () => window.print());
+update();
+// the profiles come after: the drawings do not wait for them
+loadProfiles().then(() => { if (!loaded && ownNamed(startName) && same($("i_name").value, startName)) loaded = startName; update(); });
+</script>
+</body>
+</html>
