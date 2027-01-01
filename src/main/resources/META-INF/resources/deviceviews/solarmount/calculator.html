@@ -64,7 +64,7 @@
   <p class="sub" id="subtitle"></p>
 
   <section class="inputs noprint">
-    <h2>Your panel and location</h2>
+    <h2>Your panel, post and location</h2>
     <p class="holes" style="margin:0 0 10px">All measurements in mm. Everything below redraws as you type. The <b>bracket edge</b> is the side of the panel the Z-brackets are fixed to. That edge runs down the slope.</p>
     <h3>Panel profile</h3>
     <div class="grid">
@@ -83,9 +83,16 @@
       <label>Panel length along the bracket edge<span>Runs down the slope</span><input id="i_L" type="number"></label>
       <label>Panel width<span>The other edge, across the slope</span><input id="i_W" type="number"></label>
       <label>Panel thickness<input id="i_T" type="number"></label>
-      <label>Bracket screw from panel end<span>Centre of the bracket's screw to the nearest end of the panel</span><input id="i_inset" type="number"></label>
+      <label>Bracket hole from panel end<span>There are two holes on each side, the same distance from each end. Hole centre to the nearest end<b id="holesApart"></b></span><input id="i_inset" type="number"></label>
       <label>Bracket length<span>Along the panel edge</span><input id="i_blen" type="number"></label>
       <label>Bracket span<span>Outside edge to outside edge of the feet, across the panel</span><input id="i_span" type="number"></label>
+    </div>
+
+    <h3>Post</h3>
+    <div class="grid">
+      <label>Shape<span>Not kept in the profile</span><select id="i_shape"><option value="square">Square</option><option value="round">Round</option></select></label>
+      <label><b id="sizeName" style="font-weight:600">Side</b><span id="sizeHint"></span><input id="i_size" type="number" min="75" max="200"></label>
+      <label>Timber<span>For the cutting and shopping lists</span><select id="i_wood"><option value="hardwood">Hardwood</option><option value="pine">Treated pine</option></select></label>
     </div>
 
     <h3>Location</h3>
@@ -107,7 +114,7 @@
   <div id="doc"></div>
 </main>
 
-<script src="solar-mount-compute.js?v=20270102"></script>
+<script src="solar-mount-compute.js?v=20270102b"></script>
 <script>
 const NS = "http://www.w3.org/2000/svg";
 const INK = "#1f1d1a", MUTED = "#6b675f", WOOD = "#e8c48a", WOOD2 = "#c99a52", RED = "#b23a2a";
@@ -128,7 +135,7 @@ const $ = id => document.getElementById(id);
 function partDrawing(svg, o) {
   svg.innerHTML = "";
   const s = o.scale, fs = 12.5 / s, L = o.length, W = o.width, showL = o.showLength || L;
-  const padL = 30 / s, padR = 40 / s, levelStep = fs * 1.5;
+  const padL = 30 / s, padR = (o.round ? 52 : 40) / s, levelStep = fs * 1.5;
   const ords = [0, ...o.holes.map(h => h.x), ...(o.marks || []).map(m => m.x)];
   if (!o.showLength) ords.push(L);
   const uniq = [...new Set(ords)].sort((a, b) => a - b);
@@ -172,7 +179,7 @@ function partDrawing(svg, o) {
   el("text", { x: -4 / s, y: W / 2 + fs * 0.35, "font-size": fs, "text-anchor": "end", fill: INK }, svg, "▸");
   const xr = (o.breakAfter ? showL + 18 / s : L) + 10 / s;
   el("line", { x1: xr, y1: 0, x2: xr, y2: W, stroke: MUTED, "stroke-width": 0.7 / s }, svg);
-  el("text", { x: xr + 4 / s, y: W / 2 + fs * 0.35, "font-size": fs, fill: INK }, svg, String(W));
+  el("text", { x: xr + 4 / s, y: W / 2 + fs * 0.35, "font-size": fs, fill: INK }, svg, (o.round ? "Ø" : "") + W);
   bItems.forEach(it => {
     const y = W + fs * 1.3 + it.lv * fs * 1.35;
     el("line", { x1: it.x, y1: W + 1 / s, x2: it.x, y2: y - fs * 0.9, stroke: MUTED, "stroke-width": 0.6 / s, "stroke-dasharray": `${2/s} ${2/s}` }, svg);
@@ -257,7 +264,7 @@ function explodedEnd(r) {
   const A = '<defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#A32D2D" stroke-width="1.5"/></marker></defs>';
   const scr = (x, y1, y2) => `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="#A32D2D" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#ah2)"/>`;
   const lab = (x1, y1, x2, y2, t) => `<line x1="${x1}" y1="${y1}" x2="${x2 - 4}" y2="${y2 - 4}" class="leader"/><text class="ts" x="${x2}" y="${y2}">${t}</text>`;
-  const pw = p.W * k / 2, sp = p.span * k / 2, rl = r.railLen * k / 2, ac = 113 * k, aw = 42 * k;
+  const pw = p.W * k / 2, sp = p.span * k / 2, rl = r.railLen * k / 2, ac = r.armCentres / 2 * k, aw = 42 * k;
   const fx = sp - 16 * k;
   const dim = (x1, x2, y, t, ty) => `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#888780" stroke-width="0.8"/><line x1="${x1}" y1="${y - 5}" x2="${x1}" y2="${y + 5}" stroke="#888780"/><line x1="${x2}" y1="${y - 5}" x2="${x2}" y2="${y + 5}" stroke="#888780"/><text class="ts" x="${c}" y="${ty}" text-anchor="middle">${t}</text>`;
   return `<svg viewBox="0 0 600 240" width="600" role="img"><title>Exploded end view</title>${A}
@@ -270,7 +277,7 @@ ${scr(c - fx, 70, 96)}${scr(c + fx, 70, 96)}
 ${scr(c - ac, 115, 141)}${scr(c + ac, 115, 141)}
 <rect x="${c - ac - aw / 2}" y="145" width="${aw}" height="${aw}" fill="#EF9F27" stroke="#854F0B" stroke-width="0.8"/>
 <rect x="${c + ac - aw / 2}" y="145" width="${aw}" height="${aw}" fill="#EF9F27" stroke="#854F0B" stroke-width="0.8"/>
-${dim(c - ac, c + ac, 186, "226 arm centres", 182 - 0)}
+${dim(c - ac, c + ac, 186, `${r.armCentres} arm centres`, 182 - 0)}
 ${dim(c - rl, c + rl, 212, `${r.railLen} rail`, 230)}
 ${lab(c + pw, 47, 392, 48, `Panel, ${p.W} wide`)}
 ${lab(c + sp, 64, 392, 68, "Z-bracket foot")}
@@ -323,13 +330,13 @@ function drawSide(svg, r) {
   const seasons = order.map(n => r.seasons.find(s => s.n === n));
   const G = r.hingeToGround, armR = r.arm - 40;
   const maxX = Math.max(...seasons.map(s => armR * Math.cos(rad(s.tilt)))) + 300;
-  svg.setAttribute("viewBox", `-260 -150 ${maxX + 260} ${G + 250}`);
+  svg.setAttribute("viewBox", `${-210 - r.postSize / 2} -150 ${maxX + 210 + r.postSize / 2} ${G + 250}`);
   svg.setAttribute("width", 620);
   svg.style.fontFamily = "-apple-system, Segoe UI, Roboto, sans-serif";
   const fs = 30;
-  el("line", { x1: -240, y1: G, x2: maxX - 20, y2: G, stroke: MUTED, "stroke-width": 3 }, svg);
-  for (let x = -230; x < maxX - 20; x += 40) el("line", { x1: x, y1: G, x2: x - 20, y2: G + 20, stroke: MUTED, "stroke-width": 1.5 }, svg);
-  el("rect", { x: -50, y: -50, width: 100, height: G + 50, fill: WOOD, stroke: WOOD2, "stroke-width": 2 }, svg);
+  el("line", { x1: -190 - r.postSize / 2, y1: G, x2: maxX - 20, y2: G, stroke: MUTED, "stroke-width": 3 }, svg);
+  for (let x = -180 - r.postSize / 2; x < maxX - 20; x += 40) el("line", { x1: x, y1: G, x2: x - 20, y2: G + 20, stroke: MUTED, "stroke-width": 1.5 }, svg);
+  el("rect", { x: -r.postSize / 2, y: -50, width: r.postSize, height: G + 50, fill: WOOD, stroke: WOOD2, "stroke-width": 2 }, svg);
   seasons.forEach(s => {
     const t = rad(s.tilt), c = Math.cos(t), sn = Math.sin(t);
     const end = [armR * c, armR * sn], piv = [300 * c, 300 * sn], hole = [0, 600 * sn];
@@ -340,42 +347,47 @@ function drawSide(svg, r) {
     el("circle", { cx: hole[0], cy: hole[1], r: 9, fill: "#fff", stroke: s.c, "stroke-width": 4 }, svg);
     el("circle", { cx: piv[0], cy: piv[1], r: 8, fill: s.c }, svg);
     el("text", { x: end[0] + 18, y: end[1] + 10, "font-size": fs, fill: s.c, "font-weight": 600 }, svg, `${s.n} ${s.tilt}°`);
-    el("text", { x: -70, y: hole[1] + 10, "font-size": fs * 0.85, "text-anchor": "end", fill: s.c }, svg, String(s.dh));
+    el("text", { x: -r.postSize / 2 - 20, y: hole[1] + 10, "font-size": fs * 0.85, "text-anchor": "end", fill: s.c }, svg, String(s.dh));
   });
   el("circle", { cx: 0, cy: 0, r: 11, fill: INK }, svg);
-  el("text", { x: -70, y: 10, "font-size": fs * 0.85, "text-anchor": "end", fill: INK }, svg, "Hinge 0");
-  el("text", { x: -70, y: -40, "font-size": fs * 0.85, "text-anchor": "end", fill: MUTED }, svg, "Top −50");
-  el("text", { x: -240, y: -110, "font-size": fs * 0.8, fill: MUTED }, svg, "Peg hole depths below hinge (mm)");
-  el("text", { x: 70, y: G - 20, "font-size": fs * 0.85, fill: MUTED }, svg, `Ground: ${G} below hinge (${r.postAbove} below post top)`);
-  el("text", { x: 70, y: G + 60, "font-size": fs, fill: INK }, svg, `${r.south ? "North" : "South"} →`);
+  el("text", { x: -r.postSize / 2 - 20, y: 10, "font-size": fs * 0.85, "text-anchor": "end", fill: INK }, svg, "Hinge 0");
+  el("text", { x: -r.postSize / 2 - 20, y: -40, "font-size": fs * 0.85, "text-anchor": "end", fill: MUTED }, svg, "Top −50");
+  el("text", { x: -190 - r.postSize / 2, y: -110, "font-size": fs * 0.8, fill: MUTED }, svg, "Peg hole depths below hinge (mm)");
+  el("text", { x: r.postSize / 2 + 20, y: G - 20, "font-size": fs * 0.85, fill: MUTED }, svg, `Ground: ${G} below hinge (${r.postAbove} below post top)`);
+  el("text", { x: r.postSize / 2 + 20, y: G + 60, "font-size": fs, fill: INK }, svg, `${r.south ? "North" : "South"} →`);
   el("text", { x: 200, y: -110, "font-size": fs * 0.8, fill: MUTED }, svg, "Solid = arm · dashed = prop · faint = panel");
   $("sidekey").innerHTML = seasons.map(s => `<span><span class="sw" style="background:${s.c}"></span>${s.n} ${s.tilt}°</span>`).join("");
 }
 
 /* sections through the post */
-function drawFront(svg) {
+function drawFront(svg, r) {
   svg.innerHTML = "";
-  svg.setAttribute("viewBox", "-230 -40 460 330"); svg.setAttribute("width", 620);
+  const D = r.postSize, tall = r.round ? Math.max(60, D) : 60;   // a round post is drawn as it is, seen from above
+  const half = Math.max(230, r.hingeRod / 2 + 50), second = tall + 110;
+  svg.setAttribute("viewBox", `${-half} -40 ${2 * half} ${second + tall + 100}`); svg.setAttribute("width", 620);
   svg.style.fontFamily = "-apple-system, Segoe UI, Roboto, sans-serif";
   const fs = 12;
   function stack(y, parts, rod, title) {
-    el("text", { x: -220, y: y - 22, "font-size": fs, fill: INK, "font-weight": 600 }, svg, title);
-    let x = -parts.reduce((a, p) => a + p.w, 0) / 2; const h = 60;
+    el("text", { x: -half + 10, y: y - 22, "font-size": fs, fill: INK, "font-weight": 600 }, svg, title);
+    let x = -parts.reduce((a, p) => a + p.w, 0) / 2;
+    const h = tall, mid = y + h / 2, rodY = r.round ? mid : y + 10;
     parts.forEach(p => {
-      el("rect", { x, y, width: p.w, height: h, fill: p.f, stroke: WOOD2 }, svg);
-      el("text", { x: x + p.w / 2, y: y + h / 2 + 4, "font-size": p.w < 50 ? fs * 0.85 : fs, "text-anchor": "middle", fill: INK }, svg, p.n);
-      el("text", { x: x + p.w / 2, y: y + h + 16, "font-size": fs * 0.9, "text-anchor": "middle", fill: MUTED }, svg, String(p.w));
+      if (r.round && p.n === "Post") el("circle", { cx: x + p.w / 2, cy: mid, r: p.w / 2, fill: p.f, stroke: WOOD2 }, svg);
+      else if (r.round) el("rect", { x, y: mid - 21, width: p.w, height: 42, fill: p.f, stroke: WOOD2 }, svg);
+      else el("rect", { x, y, width: p.w, height: h, fill: p.f, stroke: WOOD2 }, svg);
+      el("text", { x: x + p.w / 2, y: r.round ? mid - 7 : mid + 4, "font-size": p.w < 50 ? fs * 0.85 : fs, "text-anchor": "middle", fill: INK }, svg, p.n);
+      el("text", { x: x + p.w / 2, y: y + h + 16, "font-size": fs * 0.9, "text-anchor": "middle", fill: MUTED }, svg, (r.round && p.n === "Post" ? "Ø" : "") + p.w);
       x += p.w;
     });
-    el("line", { x1: -rod.len / 2, y1: y + 10, x2: rod.len / 2, y2: y + 10, stroke: rod.c, "stroke-width": 3 }, svg);
-    el("text", { x: rod.len / 2 + 6, y: y + 14, "font-size": fs * 0.9, fill: rod.c }, svg, rod.label);
+    el("line", { x1: -rod.len / 2, y1: rodY, x2: rod.len / 2, y2: rodY, stroke: rod.c, "stroke-width": 3 }, svg);
+    el("text", { x: rod.len / 2 + 6, y: rodY + 4, "font-size": fs * 0.9, fill: rod.c }, svg, rod.label);
     const tot = parts.reduce((a, p) => a + p.w, 0);
     el("line", { x1: -tot / 2, y1: y + h + 26, x2: tot / 2, y2: y + h + 26, stroke: MUTED, "stroke-width": 0.8 }, svg);
     el("text", { x: 0, y: y + h + 40, "font-size": fs * 0.9, "text-anchor": "middle", fill: INK }, svg, `${tot} overall`);
   }
-  const arm = { w: 42, n: "Arm", f: "#f0b55a" }, sp = { w: 42, n: "Spcr", f: "#f6dca8" }, post = { w: 100, n: "Post", f: WOOD }, prop = { w: 42, n: "Prop", f: "#c9873a" };
-  stack(10, [arm, sp, post, sp, arm], { len: 300, c: INK, label: "M10" }, "At the hinge");
-  stack(170, [prop, post, prop], { len: 220, c: RED, label: "M8 peg" }, "At the peg hole");
+  const arm = { w: 42, n: "Arm", f: "#f0b55a" }, sp = { w: 42, n: "Spcr", f: "#f6dca8" }, post = { w: D, n: "Post", f: WOOD }, prop = { w: 42, n: "Prop", f: "#c9873a" };
+  stack(10, [arm, sp, post, sp, arm], { len: r.hingeRod, c: INK, label: "M10" }, "At the hinge");
+  stack(second, [prop, post, prop], { len: r.pegRod, c: RED, label: "M8 peg" }, "At the peg hole");
 }
 
 /* ================= document ================= */
@@ -387,7 +399,11 @@ function place(p) {
 
 function render(r) {
   const p = r.p;
-  $("subtitle").textContent = `Solar panel on a 100 × 100 hardwood post · 4 seasonal tilt positions · ${place(p)} · panel faces true ${r.south ? "north" : "south"} · all dimensions in mm`;
+  const postSection = r.round ? `Ø${r.postSize} round` : `${r.postSize} × ${r.postSize}`;
+  const pine = p.wood === "pine", wood = pine ? "treated pine" : "hardwood", Wood = pine ? "Treated pine" : "Hardwood";
+  const ground = pine ? "H4, for in-ground use" : "in-ground rated", post = `${postSection} ${wood} post`;
+  const drill = Math.max(100, Math.ceil((r.postSize / 2 + 40) / 10) * 10);
+  $("subtitle").textContent = `Solar panel on a ${post} · 4 seasonal tilt positions · ${place(p)} · panel faces true ${r.south ? "north" : "south"} · all dimensions in mm`;
   $("checks").innerHTML = r.checks.map(c => `<li class="${c.ok ? "ok" : "warn"}">${c.ok ? "✓" : "⚠"} ${c.t}</li>`).join("");
   const pegTop = r.seasons.map(s => s.dt).sort((a, b) => a - b);
   const seasonRows = r.seasons.map(s => `<tr><td>${s.n}</td><td>${s.change}</td><td class="n">${s.tilt}°</td><td class="n">${s.dh}</td><td class="n">${s.dt}</td></tr>`).join("");
@@ -419,14 +435,14 @@ function render(r) {
 
   <section class="blk"><h2>5. Assembly: sections through the post</h2>
   <div class="sheet"><svg id="front"></svg></div>
-  <p class="holes">The props sit flat against the post. The 42 mm spacers at the hinge hold the arms out so they line up over the props. If a prop still doesn't meet its arm, pack the gap with washers or an offcut on the pivot rod.</p></section>
+  <p class="holes">${r.round ? "Seen from above, with the rods through the centre of the post. The spacers and props touch a round post along a line: leave the post round and the spacers flat, because the rods, arms and rails are sized for the full diameter." : "The props sit flat against the post."} The 42 mm spacers at the hinge hold the arms out so they line up over the props. If a prop still doesn't meet its arm, pack the gap with washers or an offcut on the pivot rod.</p></section>
 
   <h2>6. Part drawings</h2>
   <p class="holes">All holes go straight through the side face, square to the timber and centred on its width. Ordinate dimensions are measured from the left-hand end (datum ▸).</p>
 
-  <section class="blk"><h3>A. Post: 100 × 100 hardwood, ${r.postLen} long (top shown)</h3>
+  <section class="blk"><h3>A. Post: ${postSection} ${wood}, ${r.postLen} long (top shown)</h3>
   <div class="sheet"><svg id="pPost"></svg></div>
-  <p class="holes"><b>Ø11</b> at 50 (hinge). <b>Ø9</b> at ${pegTop.join(", ")} (peg holes). All holes run ${r.south ? "east–west" : "east–west"}. Ground line is ${r.postAbove} below the top, with 600 in the ground. Mark each hole's season on the post.</p></section>
+  <p class="holes"><b>Ø11</b> at 50 (hinge). <b>Ø9</b> at ${pegTop.join(", ")} (peg holes). All holes run east–west${r.round ? ", in one line, through the centre of the post" : ""}. Ground line is ${r.postAbove} below the top, with 600 in the ground. Mark each hole's season on the post.</p></section>
 
   <section class="blk"><h3>B. Arm: 42 × 42, ${r.arm} long, make 2</h3>
   <div class="sheet"><svg id="pArm"></svg></div>
@@ -444,11 +460,11 @@ function render(r) {
 
   <section class="blk"><h3>E. Rail: 140 × 19 board, ${r.railLen} long, make 2</h3>
   <div class="sheet"><svg id="pRail"></svg></div>
-  <p class="holes">Drawn on its face. Two screws into each arm at ${r.rs1} and ${r.rs2} (226 between arm centres), 25 either side of the board's centreline. The panel bracket feet sit ${r.footIn} in from each end (${p.span} across the outside edges). Drill Ø7 for the M6 bolts, using the bracket feet as a template.</p></section>
+  <p class="holes">Drawn on its face. Two screws into each arm at ${r.rs1} and ${r.rs2} (${r.armCentres} between arm centres), 25 either side of the board's centreline. The panel bracket feet sit ${r.footIn} in from each end (${p.span} across the outside edges). Drill Ø7 for the M6 bolts, using the bracket feet as a template.</p></section>
 
   <section class="blk"><h2>7. Cutting list</h2>
   <table><tr><th>Part</th><th>Qty</th><th>Section</th><th>Length</th><th>Material</th></tr>
-  <tr><td>A. Post</td><td class="n">1</td><td>100 × 100</td><td class="n">${r.postLen}</td><td>Hardwood (in-ground rated)</td></tr>
+  <tr><td>A. Post</td><td class="n">1</td><td>${postSection}</td><td class="n">${r.postLen}</td><td>${Wood} (${ground})</td></tr>
   <tr><td>B. Arm</td><td class="n">2</td><td>42 × 42</td><td class="n">${r.arm}</td><td rowspan="3">${stockTxt}</td></tr>
   <tr><td>C. Prop</td><td class="n">2</td><td>42 × 42</td><td class="n">350</td></tr>
   <tr><td>D. Spacer</td><td class="n">2</td><td>42 × 42</td><td class="n">60</td></tr>
@@ -459,19 +475,19 @@ function render(r) {
   <p class="holes">Use stainless or hot-dip galvanised throughout. Use stainless anywhere a fastener touches the aluminium panel brackets.</p>
   <table><tr><th>Item</th><th>Qty</th><th>Use</th></tr>
   <tr><th colspan="3">Timber</th></tr>
-  <tr><td>100 × 100 hardwood post, in-ground rated, at least ${m(Math.ceil(r.postLen / 100) * 100)}</td><td class="n">1</td><td>Post</td></tr>
+  <tr><td>${postSection} ${wood} post, ${ground}, at least ${m(Math.ceil(r.postLen / 100) * 100)}</td><td class="n">1</td><td>Post</td></tr>
   <tr><td>42 × 42 H3 treated pine or hardwood, ${buy ? m(buy) + " length" : "at least " + m(half)}</td><td class="n">${buy ? 1 : 2}</td><td>Arms, props and spacers</td></tr>
   <tr><td>140 × 19 decking or fence board, at least ${r.railStock.toFixed(1)} m</td><td class="n">1</td><td>Rails</td></tr>
-  <tr><th colspan="3">Hinge (through arm, spacer, post, spacer and arm: 268 of timber)</th></tr>
-  <tr><td>M10 threaded rod, 1 m length (cut to 300)</td><td class="n">1</td><td>Hinge pin</td></tr>
+  <tr><th colspan="3">Hinge (through arm, spacer, post, spacer and arm: ${r.hingeStack} of timber)</th></tr>
+  <tr><td>M10 threaded rod, 1 m length (cut to ${r.hingeRod})</td><td class="n">1</td><td>Hinge pin</td></tr>
   <tr><td>M10 nyloc nut</td><td class="n">2</td><td>One each end</td></tr>
   <tr><td>M10 flat washer</td><td class="n">4</td><td>Two each end</td></tr>
   <tr><th colspan="3">Prop pivots (arm + prop: 84)</th></tr>
   <tr><td>M8 × 110 bolt, or M8 rod cut to 110</td><td class="n">2</td><td>One per side. With rod, use a nyloc at each end.</td></tr>
   <tr><td>M8 nyloc nut</td><td class="n">2–4</td><td>2 with bolts, 4 with rod</td></tr>
   <tr><td>M8 flat washer</td><td class="n">6</td><td>Under the head and nut, plus one between arm and prop so they swing freely</td></tr>
-  <tr><th colspan="3">Season peg (through prop, post and prop: 184)</th></tr>
-  <tr><td>M8 threaded rod, 1 m length (cut to 220)</td><td class="n">1</td><td>Peg. The offcut makes the pivot rods.</td></tr>
+  <tr><th colspan="3">Season peg (through prop, post and prop: ${r.pegStack})</th></tr>
+  <tr><td>M8 threaded rod, 1 m length (cut to ${r.pegRod})</td><td class="n">1</td><td>Peg. The offcut makes the pivot rods.</td></tr>
   <tr><td>M8 dome nut + thread locker</td><td class="n">1</td><td>Fixed head on one end</td></tr>
   <tr><td>M8 wing nut</td><td class="n">1</td><td>Other end, hand-tight, for changing season without tools</td></tr>
   <tr><td>M8 penny (large) washer</td><td class="n">2</td><td>One under the dome nut, one under the wing nut</td></tr>
@@ -482,17 +498,17 @@ function render(r) {
   <tr><td>M6 flat washer, stainless</td><td class="n">16</td><td>One on top of each foot, one under the rail</td></tr>
   <tr><td>M6 nyloc nut, stainless</td><td class="n">8</td><td>Under the rail</td></tr>
   <tr><th colspan="3">Post installation and finishing</th></tr>
-  <tr><td>Rapid-set concrete, 20 kg bag</td><td class="n">3</td><td>Post hole about 250 wide × 600 deep</td></tr>
+  <tr><td>Rapid-set concrete, 20 kg bag</td><td class="n">${r.concrete}</td><td>Post hole about ${r.holeWide} wide × 600 deep</td></tr>
   <tr><td>Gravel or crushed rock</td><td class="n">½ bucket</td><td>100 layer under the post for drainage</td></tr>
-  <tr><td>Post cap (100 × 100), or cut the top on a slope</td><td class="n">1</td><td>Keeps water out of the end grain</td></tr>
+  <tr><td>Post cap (${postSection}), or cut the top on a slope</td><td class="n">1</td><td>Keeps water out of the end grain</td></tr>
   <tr><td>Exterior end-grain sealer or oil</td><td class="n">small tin</td><td>All cut ends and drilled holes</td></tr>
   <tr><td>UV-stable cable ties or saddle clips</td><td class="n">1 pack</td><td>Panel lead down the post. Leave a slack loop at the hinge so the panel can swing.</td></tr></table>
 
   <h2>9. Tools</h2>
   <table><tr><th>Job</th><th>Tools</th></tr>
-  <tr><td>Marking out</td><td>Tape measure, pencil, combination or speed square, spirit level, 40 mm coin or cap (prop ends)</td></tr>
+  <tr><td>Marking out</td><td>${r.round ? "Strip of paper to wrap round the post, straight edge, tape measure," : "Tape measure,"} pencil, combination or speed square, spirit level, 40 mm coin or cap (prop ends)</td></tr>
   <tr><td>Cutting timber</td><td>Drop saw, circular saw or handsaw; clamps; rasp or sander</td></tr>
-  <tr><td>Drilling</td><td>Drill with bits: 11 (hinge), 9 (pivots and pegs), 7 (M6 panel bolts), 3.5 (pilots for 10g screws). Bits at least 100 long for drilling halfway through the post from each side.</td></tr>
+  <tr><td>Drilling</td><td>Drill with bits: 11 (hinge), 9 (pivots and pegs), 7 (M6 panel bolts), 3.5 (pilots for 10g screws). Bits at least ${drill} long for drilling halfway through the post from each side.</td></tr>
   <tr><td>Driving screws</td><td>Impact driver or drill with a driver bit to suit the screws</td></tr>
   <tr><td>Tightening</td><td>Spanners or sockets: 10 mm (M6), 13 mm (M8), 17 mm (M10). Two of each size.</td></tr>
   <tr><td>Cutting threaded rod</td><td>Hacksaw or angle grinder, metal file. An M8 × 1.25 die helps if a thread gets damaged.</td></tr>
@@ -504,9 +520,11 @@ function render(r) {
   <section class="blk"><h2>10. Build tips</h2>
   <ol>
     <li>Round the pivot end of both props to R20 before assembly, or they will jam against the first rail (C1).</li>
+    ${r.round ? `<li>To mark the two sides of a round post, wrap a strip of paper once round it, cut it where it meets, and fold it in half: the fold and the ends are exactly opposite (about ${Math.round(Math.PI * r.postSize / 2)} mm round the post). Do it at the hinge and near the lowest peg hole, and join the marks with a straight edge. All the holes go on those two lines.</li>
+    <li>A round post often tapers. Measure its diameter at the hinge, and if it is thicker or thinner at the peg holes, pack the gaps with washers.</li>` : ""}
     <li>Drill the hinge hole in the post first, then the arms, spacers and props.</li>
     <li>Assemble with the hinge and pivots only. Swing the panel to the spring angle using a phone inclinometer on the arm, then drill that peg hole through the props into the post. Repeat for the other angles. This absorbs small drilling errors.</li>
-    <li>Through 100 mm of hardwood, drill halfway from each side so the holes meet in the middle and stay square.</li>
+    <li>Through ${r.postSize} mm of ${wood}, drill halfway from each side so the holes meet in the middle and stay square.</li>
     <li>If one prop doesn't sit flush against its arm, pack the gap on the pivot rod with washers or an offcut. Check that the arm-and-rail frame is square by measuring the diagonals.</li>
     <li>Cutting threaded rod: wind a nut on first, cut beside it, file a small bevel on the end, then unscrew the nut off over the cut to clean the thread.</li>
     <li>Drill the panel bolt holes in the rails with the Z-brackets clamped in place as a template, after the rails are screwed to the arms.</li>
@@ -514,9 +532,9 @@ function render(r) {
   </ol></section>`;
 
   drawSide($("side"), r);
-  drawFront($("front"));
+  drawFront($("front"), r);
   const showPost = Math.max(...pegTop) + 120;
-  partDrawing($("pPost"), { length: r.postLen, showLength: showPost, breakAfter: true, width: 100, scale: Math.min(0.95, 620 / showPost),
+  partDrawing($("pPost"), { length: r.postLen, showLength: showPost, breakAfter: true, width: r.postSize, round: r.round, scale: Math.min(0.95, 620 / showPost),
     holes: [{ x: 50, d: 11, label: "Hinge Ø11" }, ...r.seasons.slice().sort((a, b) => a.dt - b.dt).map(s => ({ x: s.dt, d: 9, label: `${s.n} ${s.tilt}°` }))] });
   partDrawing($("pArm"), { length: r.arm, width: 42, scale: Math.min(0.92, 780 / r.arm),
     holes: [{ x: 40, d: 11, label: "Hinge Ø11" }, { x: 340, d: 9, label: "Pivot Ø9" }],
@@ -631,26 +649,34 @@ async function deleteProfile() {
 
 /* ================= inputs ================= */
 const FIELDS = ["name", "lat", "lon"].concat(PANEL);
+const POST = { shape: "square", size: 100, wood: "hardwood" };   // what a post is until it is told otherwise
 function say(id, text) { $(id).textContent = text; }
 function readInputs() {
   const p = {};
   FIELDS.forEach(f => { const v = $("i_" + f).value; p[f] = f === "name" ? (v.trim() || "Solar panel") : parseFloat(v); });
+  p.shape = $("i_shape").value; p.wood = $("i_wood").value; p.size = parseFloat($("i_size").value);
   if ($("i_lon").value === "" && !$("i_lon").validity.badInput) p.lon = null;   // the longitude may be left out
   return p;
 }
-function writeInputs(p) { FIELDS.forEach(f => $("i_" + f).value = p[f] === null || p[f] === undefined ? "" : p[f]); }
+function writeInputs(p) {
+  FIELDS.forEach(f => $("i_" + f).value = p[f] === null || p[f] === undefined ? "" : p[f]);
+  Object.keys(POST).forEach(f => $("i_" + f).value = p[f] === undefined ? POST[f] : p[f]);
+}
 function valid(p) {
-  return PANEL.every(f => isFinite(p[f]) && p[f] > 0) && isFinite(p.lat) && Math.abs(p.lat) < 70 &&
+  return PANEL.every(f => isFinite(p[f]) && p[f] > 0) && p.size >= 75 && p.size <= 200 && isFinite(p.lat) && Math.abs(p.lat) < 70 &&
     (p.lon === null || (isFinite(p.lon) && Math.abs(p.lon) <= 180));
 }
 
 function update() {
-  const p = readInputs(), ok = valid(p);
+  const p = readInputs(), ok = valid(p), round = p.shape === "round", apart = p.L - 2 * p.inset;
+  say("sizeName", round ? "Diameter" : "Side");
+  say("sizeHint", round ? "Measured at the top, where the hinge goes. 75 to 200" : "One side of the square. 75 to 200");
+  say("holesApart", apart > 0 ? `. That puts them ${+apart.toFixed(1)} apart` : "");
   say("linkMsg", "");
   say("profileMsg", showProfiles());
   $("b_print").disabled = $("b_link").disabled = !ok;
   $("doc").classList.toggle("stale", !ok);   // what is below is still the last complete design
-  if (!ok) { $("checks").innerHTML = $("doc").innerHTML === "" ? `<li>Fill in the panel's measurements and the latitude, and the drawings appear below.</li>` : `<li class="warn">⚠ Fill in every measurement with a number above zero, a latitude between −70 and 70, and a longitude between −180 and 180 (or none).</li>`; return; }
+  if (!ok) { $("checks").innerHTML = $("doc").innerHTML === "" ? `<li>Fill in the panel's measurements and the latitude, and the drawings appear below.</li>` : `<li class="warn">⚠ Fill in every measurement with a number above zero, a post of 75 to 200, a latitude between −70 and 70, and a longitude between −180 and 180 (or none).</li>`; return; }
   render(compute(p));
   document.title = `${p.name} solar mount ${Math.abs(p.lat).toFixed(2)}${p.lat < 0 ? "S" : "N"}`;   // the PDF's file name
 }
@@ -665,12 +691,15 @@ function changed() {
 
 function query(p) {
   const q = new URLSearchParams();
-  FIELDS.forEach(f => { if (p[f] !== null) q.set(f, p[f]); });
+  FIELDS.concat(Object.keys(POST)).forEach(f => { if (p[f] !== null) q.set(f, p[f]); });
   return q.toString();
 }
 function fromQuery() {
   const q = new URLSearchParams(location.search), p = { name: (q.get("name") || "Solar panel").slice(0, 80) };
   FIELDS.slice(1).forEach(f => p[f] = q.get(f) === null ? (f === "lon" ? null : NaN) : Number(q.get(f) || NaN));
+  p.shape = q.get("shape") === "round" ? "round" : "square";   // links made before the post could be chosen have none
+  p.wood = q.get("wood") === "pine" ? "pine" : "hardwood";
+  p.size = q.get("size") === null ? POST.size : Number(q.get("size"));
   return valid(p) ? p : null;
 }
 
@@ -701,12 +730,13 @@ function showDevices() {
 }
 
 /* ================= start: the link, then what was filled in last, else an empty form ================= */
-const last = readStore(STORE), start = fromQuery() || (last && valid({ lon: null, ...last }) ? { lon: null, ...last } : null);
+const last = readStore(STORE), start = fromQuery() || (last && valid({ lon: null, ...POST, ...last }) ? { lon: null, ...POST, ...last } : null);
 writeInputs(start || {});
 const startName = start ? start.profile || start.name : "";
 showDevices();
 
 FIELDS.forEach(f => $("i_" + f).addEventListener("input", () => { if (f === "lat" || f === "lon") $("device").value = ""; changed(); }));
+Object.keys(POST).forEach(f => $("i_" + f).addEventListener("input", changed));
 $("profile").addEventListener("change", e => { const p = ownNamed(e.target.value); if (p) { loadProfile(p); changed(); } else newProfile(); });
 $("device").addEventListener("change", e => {
   const d = devices[e.target.value];

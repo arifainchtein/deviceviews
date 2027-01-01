@@ -1,11 +1,12 @@
 // Solar panel post mount calculator: the calculation (2027-01-02). No DOM, so it is tested on its own:
 //     node --test src/test/js/
-// compute() and its three helpers are the reference calculator's, moved here unchanged - it is the source of truth for
-// the design, so change it only together with the tests. Used by calculator.html in this folder.
+// compute() is the reference calculator's: the source of truth for the design, so change it only together with the tests.
+// One addition (2027-01-02, Ari): the post can be round or square and of any size, p.shape and p.size; with the
+// reference's 100 x 100 square post, which is also the default, every result is the reference's. Used by calculator.html.
 //
 // compute(p): p = {name, lat (negative = south), L (panel length along the bracket edge, down the slope), W (width),
 //     T (thickness), inset (bracket screw to panel end), blen (bracket length), span (outside edge to outside edge of
-//     the bracket feet)}, all mm. Gives the seasons, every part's sizes and hole positions, and checks [{ok, t}].
+//     the bracket feet), shape ("square" or "round"), size (the post's side, or its diameter)}, all mm. Gives the seasons, every part's sizes and hole positions, and checks [{ok, t}].
 const SolarMount = (function () {
 "use strict";
 
@@ -46,12 +47,21 @@ function compute(p) {
                 : ok(`Rails at ${r1} and ${r2} along each arm, ${r2 - r1} apart.`);
   p.inset * 2 >= p.L ? warn("The bracket screw distance is more than half the panel length. Check that measurement.") : null;
 
+  // post: everything beside it goes out from its sides - a spacer then an arm at the hinge, a prop at the peg, each 42.
+  // A round post is as wide as its diameter where the rod goes through its centre, so it counts as that wide.
+  const postSize = p.size || 100, round = p.shape === "round";
+  const armCentres = postSize + 126, hingeStack = postSize + 168, pegStack = postSize + 84;
+  const holeWide = Math.max(250, postSize + 150);   // the hole in the ground; 20 kg of concrete fills about 9.5 litres
+  const postArea = round ? Math.PI * postSize * postSize / 4 : postSize * postSize;
+  const concrete = Math.ceil((Math.PI * holeWide * holeWide / 4 - postArea) * 600 / 9.5e6);
+  Object.assign(out, { postSize, round, armCentres, hingeStack, pegStack, hingeRod: hingeStack + 32, pegRod: pegStack + 36, holeWide, concrete });
+
   // rails
-  const railLen = Math.max(290, roundTo(p.span + 23, 5));
+  const railLen = Math.max(ceilTo(postSize + 190, 5), roundTo(p.span + 23, 5));
   const footIn = (railLen - p.span) / 2;
-  Object.assign(out, { railLen, footIn, rs1: railLen / 2 - 113, rs2: railLen / 2 + 113 });
+  Object.assign(out, { railLen, footIn, rs1: railLen / 2 - armCentres / 2, rs2: railLen / 2 + armCentres / 2 });
   const footCentre = p.span / 2 - 16;
-  footCentre < 134 + 12 ? warn("The bracket feet land on top of the arms, so the M6 bolts would hit the arm. Use 10g screws into the arm for those feet, or fit spacer blocks under the rail.")
+  footCentre < hingeStack / 2 + 12 ? warn("The bracket feet land on top of the arms, so the M6 bolts would hit the arm. Use 10g screws into the arm for those feet, or fit spacer blocks under the rail.")
                         : ok("The bracket feet clear the arms, so the M6 bolts go straight through the rail.");
   p.blen > 120 ? warn(`The brackets are ${p.blen} mm long. Use a rail board wider than 140 mm so both foot holes land on it.`) : ok("A 140 × 19 rail takes both holes in each bracket foot.");
   p.span <= p.W ? warn("The bracket span is less than the panel width. Check that measurement.") : null;
